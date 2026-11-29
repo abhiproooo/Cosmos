@@ -62,7 +62,7 @@ void main() {
     // Crisp paper border so the canvas bounds are visible.
     vec2 e = min(vUV, uPaperSize - vUV);
     float edge = 1.0 - smoothstep(0.0, 2.5, min(e.x, e.y));
-    col = mix(col, vec3(0.42, 0.45, 0.52), edge);
+    col = mix(col, vec3(0.25, 0.50, 0.85), edge);
 
     fragColor = vec4(col, uColor.a);
 }
@@ -331,7 +331,7 @@ void Renderer::draw(int screenWidth, int screenHeight,
     glDisable(GL_DEPTH_TEST);
 
     if (paperProgram_ != 0) {
-        glClearColor(0.07f, 0.07f, 0.09f, 1.0f);
+        glClearColor(0.94f, 0.93f, 0.87f, 1.0f);
     } else {
         // No paper pass: still show a page-coloured field so the canvas is
         // never indistinguishable from a dead surface.
@@ -359,7 +359,7 @@ void Renderer::drawPaper(int screenWidth, int screenHeight,
     glUniform1f(uAngle_, angle);
     glUniform2f(uCenter_, centerX, centerY);
     glUniform2f(uScreen_, static_cast<float>(screenWidth), static_cast<float>(screenHeight));
-    glUniform4f(uColor_, 0.985f, 0.982f, 0.972f, 1.0f);
+    glUniform4f(uColor_, 0.965f, 0.955f, 0.900f, 1.0f);
 
     glBindBuffer(GL_ARRAY_BUFFER, paperVbo_);
     glEnableVertexAttribArray(0);

@@ -185,7 +185,7 @@ class EditorChrome @JvmOverloads constructor(
 
     private val titleH = Theme.dp(28f)
     private val optionsH = Theme.dp(48f)
-    private val toolW = Theme.dp(56f)
+    private val toolW = Theme.dp(72f)
     private val rightW = Theme.dp(132f)
     private val timelineH = Theme.dp(96f)
     private val topH = titleH + optionsH
@@ -221,6 +221,7 @@ class EditorChrome @JvmOverloads constructor(
 
     // Left grouped toolbar: direct buttons.
     private val toolButtons = LinkedHashMap<String, RectF>()
+    private val groupLabels = mutableListOf<Pair<String, RectF>>()
     private var freehandRect = RectF()
     private var shapeRect = RectF()
 
@@ -310,18 +311,18 @@ class EditorChrome @JvmOverloads constructor(
         optionSteadyTrack.set(optionsRect.left + Theme.dp(70f), optionsRect.top + Theme.dp(40f),
             resetRect.left - Theme.dp(12f), optionsRect.top + Theme.dp(44f))
 
-        layerRect.set(rightRect.left + Theme.dp(6f), rightRect.top + Theme.dp(26f),
-            rightRect.right - Theme.dp(6f), rightRect.top + Theme.dp(60f))
-        rightOpacityTrack.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(74f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(80f))
-        brushChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(88f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(114f))
-        strokeChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(118f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(144f))
-        fillChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(148f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(174f))
-        pointsToggleRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(178f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(204f))
+        layerRect.set(rightRect.left + Theme.dp(6f), rightRect.top + Theme.dp(46f),
+            rightRect.right - Theme.dp(6f), rightRect.top + Theme.dp(78f))
+        rightOpacityTrack.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(88f),
+            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(94f))
+        brushChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(104f),
+            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(128f))
+        strokeChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(132f),
+            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(156f))
+        fillChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(160f),
+            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(184f))
+        pointsToggleRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(188f),
+            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(212f))
 
         val panelBottom = h - timelineH
         finishRect.set(optionsRect.right - Theme.dp(210f), optionsRect.top + Theme.dp(8f),
@@ -335,27 +336,38 @@ class EditorChrome @JvmOverloads constructor(
         val pbSize = Theme.dp(26f)
         for (i in 0 until 5) {
             val l = Theme.dp(8f) + i * (pbSize + Theme.dp(2f))
-            playbackRects.add(RectF(l, timelineRect.top + Theme.dp(8f), l + pbSize,
-                timelineRect.top + Theme.dp(8f) + pbSize))
+            playbackRects.add(RectF(l, timelineRect.top + Theme.dp(26f), l + pbSize,
+                timelineRect.top + Theme.dp(26f) + pbSize))
         }
         rulerRects.clear()
         val rulerW = (w - Theme.dp(20f)) / 24f
         for (i in 0 until 24) {
             val l = Theme.dp(10f) + i * rulerW
-            rulerRects.add(RectF(l, timelineRect.top + Theme.dp(42f),
-                l + rulerW - Theme.dp(1f), timelineRect.top + Theme.dp(62f)))
+            rulerRects.add(RectF(l, timelineRect.top + Theme.dp(58f),
+                l + rulerW - Theme.dp(1f), timelineRect.top + Theme.dp(74f)))
         }
 
-        // Left grouped toolbar: two icons per row.
+        // Left grouped toolbar with Moho-style group labels.
         toolButtons.clear()
+        groupLabels.clear()
         val cell = toolW / 2f
-        val rowH = minOf(Theme.dp(38f), (panelBottom - titleH) / 7f)
-        val names = listOf("edit", "point", "freehand", "eraser", "shape", "fill",
-            "eyedropper", "lasso", "pan", "fit")
-        names.forEachIndexed { index, name ->
-            val left = (index % 2) * cell
-            val top = titleH + (index / 2) * rowH
-            toolButtons[name] = RectF(left, top, left + cell, top + rowH)
+        val rowH = minOf(Theme.dp(30f), (panelBottom - titleH - Theme.dp(30f)) / 6f)
+        val groups = listOf(
+            "Draw" to listOf("edit", "point", "freehand", "eraser", "shape"),
+            "Fill" to listOf("fill", "eyedropper", "lasso"),
+            "Workspace" to listOf("pan", "fit"),
+        )
+        var y = titleH
+        groups.forEach { (label, names) ->
+            groupLabels.add(label to RectF(0f, y, toolW, y + Theme.dp(10f)))
+            y += Theme.dp(10f)
+            names.chunked(2).forEach { row ->
+                row.forEachIndexed { c, name ->
+                    val left = c * cell
+                    toolButtons[name] = RectF(left, y, left + cell, y + rowH)
+                }
+                y += rowH
+            }
         }
         freehandRect = toolButtons["freehand"] ?: RectF()
         shapeRect = toolButtons["shape"] ?: RectF()
@@ -537,12 +549,15 @@ class EditorChrome @JvmOverloads constructor(
             Icons.draw(canvas, icon, rect.centerX(), rect.centerY(), Theme.dp(5f),
                 if (selected) Color.WHITE else Theme.icon, fill, stroke, path)
         }
-        // Group dividers: Draw / Fill / Workspace.
-        val rowH = (toolButtons["edit"]?.height() ?: Theme.dp(38f))
-        stroke.color = Theme.divider
-        for (r in listOf(3, 5, 7)) {
-            val y = titleH + r * rowH
-            canvas.drawLine(0f, y, toolW, y, stroke)
+        groupLabels.forEach { (label, rect) ->
+            fill.color = Theme.surface
+            canvas.drawRect(rect, fill)
+            fill.color = Theme.accentSoft
+            canvas.drawRect(rect.left, rect.top, rect.left + Theme.dp(3f), rect.bottom, fill)
+            smallPaint.color = Theme.textDim
+            smallPaint.textAlign = android.graphics.Paint.Align.CENTER
+            canvas.drawText(label, rect.centerX(), rect.bottom - Theme.dp(2f), smallPaint)
+            smallPaint.textAlign = android.graphics.Paint.Align.LEFT
         }
     }
 
@@ -584,17 +599,31 @@ class EditorChrome @JvmOverloads constructor(
         canvas.drawText("Layers", rightRect.left + Theme.dp(10f),
             rightRect.top + Theme.dp(20f), titlePaint)
 
+        fill.color = Theme.elevatedHigh
+        canvas.drawRoundRect(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(24f),
+            rightRect.right - Theme.dp(8f), rightRect.top + Theme.dp(42f),
+            Theme.dp(5f), Theme.dp(5f), fill)
+        smallPaint.color = Theme.textDim
+        canvas.drawText("Name contains...", rightRect.left + Theme.dp(14f),
+            rightRect.top + Theme.dp(36f), smallPaint)
+
         fill.color = Theme.selection
         canvas.drawRoundRect(layerRect, Theme.dp(7f), Theme.dp(7f), fill)
         smallPaint.color = Color.WHITE
         canvas.drawText("Layer 1", layerRect.left + Theme.dp(10f),
             layerRect.centerY() + Theme.dp(3f), smallPaint)
-        Icons.draw(canvas, Icon.LAYERS, layerRect.right - Theme.dp(20f), layerRect.centerY(),
-            Theme.dp(4f), Color.WHITE, fill, stroke, path)
+        // Eye (visible) and padlock (unlocked) indicators, as in Moho's Layers.
+        canvas.drawOval(
+            layerRect.right - Theme.dp(34f), layerRect.centerY() - Theme.dp(5f),
+            layerRect.right - Theme.dp(24f), layerRect.centerY() + Theme.dp(5f), fill)
+        canvas.drawRoundRect(
+            layerRect.right - Theme.dp(18f), layerRect.centerY() - Theme.dp(4f),
+            layerRect.right - Theme.dp(8f), layerRect.centerY() + Theme.dp(5f),
+            Theme.dp(2f), Theme.dp(2f), stroke)
 
         smallPaint.color = Theme.textDim
         canvas.drawText("Style", rightRect.left + Theme.dp(10f),
-            rightRect.top + Theme.dp(72f), smallPaint)
+            rightRect.top + Theme.dp(96f), smallPaint)
         drawSlider(canvas, "", rightOpacityTrack, (brushOpacity - 0.05f) / 0.95f,
             "${(brushOpacity * 100).toInt()}%")
         drawColourChip(canvas, brushChipRect, Theme.accent, "Brush")
@@ -613,6 +642,23 @@ class EditorChrome @JvmOverloads constructor(
     private fun drawTimeline(canvas: Canvas) {
         fill.color = Theme.surface
         canvas.drawRect(timelineRect, fill)
+
+        // Moho timeline tabs and quick toggles.
+        val tabs = listOf("Channels", "Sequencer", "Motion Graph")
+        var tx = Theme.dp(8f)
+        tabs.forEach { tab ->
+            val tw = Theme.dp(64f)
+            fill.color = if (tab == "Channels") Theme.accentSoft else Theme.elevated
+            canvas.drawRoundRect(tx, timelineRect.top + Theme.dp(2f),
+                tx + tw, timelineRect.top + Theme.dp(20f), Theme.dp(4f), Theme.dp(4f), fill)
+            smallPaint.color = if (tab == "Channels") Theme.accent else Theme.textDim
+            canvas.drawText(tab, tx + Theme.dp(5f), timelineRect.top + Theme.dp(15f), smallPaint)
+            tx += tw + Theme.dp(4f)
+        }
+        smallPaint.color = Theme.textDim
+        canvas.drawText("Onion Skin   Rel keys   Auto-freeze", tx + Theme.dp(8f),
+            timelineRect.top + Theme.dp(15f), smallPaint)
+
         playbackRects.forEachIndexed { index, rect ->
             fill.color = if (index == 3 && playing) Theme.accent else Theme.elevatedHigh
             canvas.drawRoundRect(rect, Theme.dp(6f), Theme.dp(6f), fill)
@@ -626,10 +672,10 @@ class EditorChrome @JvmOverloads constructor(
         }
         smallPaint.color = Theme.text
         canvas.drawText("Frame 1 / 1", playbackRects.last().right + Theme.dp(10f),
-            timelineRect.top + Theme.dp(20f), smallPaint)
+            timelineRect.top + Theme.dp(34f), smallPaint)
         smallPaint.color = Theme.textDim
-        canvas.drawText(if (timelineHint) "Timeline channels arrive in Phase 4" else "12 fps",
-            playbackRects.last().right + Theme.dp(10f), timelineRect.top + Theme.dp(34f), smallPaint)
+        canvas.drawText(if (timelineHint) "Channels arrive in Phase 4" else "12 fps",
+            playbackRects.last().right + Theme.dp(10f), timelineRect.top + Theme.dp(48f), smallPaint)
 
         rulerRects.forEachIndexed { index, rect ->
             fill.color = if (index == 0) Theme.accent else
