@@ -73,7 +73,7 @@ Legend: ✅ done · 🚧 in progress · ⏸ awaiting your approval · ⬜ not st
 |---|---|---|---|
 | 2026-11-29 | 0 | PASS | [run 46231612823](https://github.com/abhiproooo/Cosmos/actions/runs/46231612823) · `cosmos-debug-apk` 790.6 KB |
 | 2026-11-29 | 1 | PASS | [run 46232501828](https://github.com/abhiproooo/Cosmos/actions/runs/46232501828) · `cosmos-debug-apk` 807.7 KB · **runtime check needed on your device** |
-| 2026-11-29 | 1b | in progress | 2-finger transform + tool drawer |
+| 2026-11-29 | 1b | PASS | [run 46233722488](https://github.com/abhiproooo/Cosmos/actions/runs/46233722488) · **gesture/UI check needed on your device** |
 
 ### How to watch
 
