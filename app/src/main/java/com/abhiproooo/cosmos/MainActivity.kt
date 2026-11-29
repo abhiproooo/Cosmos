@@ -32,6 +32,7 @@ class MainActivity : Activity() {
         chrome.onBrushStyleChanged = { hardness, taper ->
             canvasView.setBrushStyle(hardness, taper)
         }
+        chrome.onTuningChanged = { tuning -> canvasView.setTuning(tuning) }
         chrome.onFinishPath = {
             canvasView.finishPath()
             syncState()
@@ -90,6 +91,7 @@ class MainActivity : Activity() {
         canvasView.setTool(chrome.activeTool)
         canvasView.setBrush(chrome.brushWidth, chrome.brushOpacity, chrome.brushColor)
         canvasView.setBrushStyle(chrome.brushHardness, chrome.brushTaper)
+        canvasView.setTuning(chrome.tuning)
         syncState()
     }
 

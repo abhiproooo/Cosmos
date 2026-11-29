@@ -14,6 +14,19 @@ data class BrushPreset(
     val taper: Float,
 )
 
+/** Freehand behaviour settings. Mirrors CanvasView::setTuning in C++. */
+data class BrushTuning(
+    val stabilizer: Float = 0.77f,
+    val pressureAmount: Float = 1.0f,
+    val simplify: Boolean = true,
+    val snap: Boolean = true,
+    val snapRadiusPx: Float = 24f,
+    val taperStart: Boolean = false,
+    val taperEnd: Boolean = false,
+    val taperAmount: Float = 0f,
+    val fill: Boolean = false,
+)
+
 object BrushLibrary {
     val categories = listOf("All", "Sketch", "Ink", "Marker", "Vector", "Airbrush", "Fluid")
 

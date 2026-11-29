@@ -56,6 +56,13 @@ public:
     void setTool(int tool);
     void setBrush(float width, float opacity, uint32_t color);
     void setBrushStyle(float hardness, float taper);
+
+    /** All brush tuning in one call, so the UI can apply presets atomically. */
+    void setTuning(float stabilizer, float pressureAmount, bool simplify,
+                   bool snap, float snapRadiusPx,
+                   bool taperStart, bool taperEnd, float taperAmount,
+                   bool fill);
+
     void setInsets(int top, int bottom);
 
     /** Ends an open pen path (still vector; becomes an editable stroke). */
@@ -173,6 +180,22 @@ private:
 
     float brushHardness_ = 0.75f;
     float brushTaper_ = 0.92f;
+
+    // Freehand tuning (screen space where it matters).
+    float stabilizer_ = 0.77f;     // 0 = raw input, 1 = very steady
+    float pressureAmount_ = 1.0f;  // 0 = flat width, 1 = 0.05x..2.0x
+    bool simplifyEnabled_ = true;
+    bool snapEnabled_ = true;
+    float snapRadiusPx_ = 24.0f;
+    bool taperStart_ = false;
+    bool taperEnd_ = false;
+    float taperAmount_ = 0.0f;
+    bool fillEnabled_ = false;
+
+    float stabX_ = 0.0f;
+    float stabY_ = 0.0f;
+    float lastDrawScreenX_ = 0.0f;
+    float lastDrawScreenY_ = 0.0f;
 
     // Pen tool: taps add anchors, drag from an anchor pulls Bezier handles.
     std::vector<cosmos::Point> pendingPath_;

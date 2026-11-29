@@ -53,6 +53,7 @@ private:
                  float paperWidth, float paperHeight,
                  float scale, float angle, float centerX, float centerY);
     void drawStroke(const cosmos::Stroke& stroke,
+                    int screenWidth, int screenHeight,
                     float paperWidth, float paperHeight,
                     float scale, float angle, float centerX, float centerY);
 
@@ -74,6 +75,14 @@ private:
     GLint iuScreen_ = -1;
     GLint iuColor_ = -1;
     GLint iuHardness_ = -1;
+
+    GLuint fillProgram_ = 0;
+    GLint fuPaperSize_ = -1;
+    GLint fuScale_ = -1;
+    GLint fuAngle_ = -1;
+    GLint fuCenter_ = -1;
+    GLint fuScreen_ = -1;
+    GLint fuColor_ = -1;
 
     std::vector<cosmos::InkVertex> scratch_;
     size_t inkCapacity_ = 0;

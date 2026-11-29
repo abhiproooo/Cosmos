@@ -121,6 +121,40 @@ void main() {
 }
 )GLSL";
 
+constexpr char kFillVertexShader[] = R"GLSL(#version 300 es
+layout(location = 0) in vec2 aPos;
+
+uniform vec2  uPaperSize;
+uniform float uScale;
+uniform float uAngle;
+uniform vec2  uCenter;
+uniform vec2  uScreen;
+
+void main() {
+    vec2 local = (aPos - uPaperSize * 0.5) * uScale;
+    float c = cos(uAngle);
+    float s = sin(uAngle);
+    vec2 rotated = vec2(local.x * c - local.y * s,
+                        local.x * s + local.y * c);
+    vec2 screen = rotated + uCenter;
+    vec2 clip = vec2(screen.x / uScreen.x * 2.0 - 1.0,
+                     1.0 - screen.y / uScreen.y * 2.0);
+    gl_Position = vec4(clip, 0.0, 1.0);
+}
+)GLSL";
+
+constexpr char kFillFragmentShader[] = R"GLSL(#version 300 es
+precision highp float;
+
+uniform vec4 uColor;
+
+out vec4 fragColor;
+
+void main() {
+    fragColor = uColor;
+}
+)GLSL";
+
 GLuint compileShader(GLenum type, const char* source) {
     GLuint shader = glCreateShader(type);
     if (shader == 0) {
@@ -181,6 +215,13 @@ bool Renderer::init() {
     if (inkProgram_ == 0) {
         inkProgram_ = linkProgram(kInkVertexShader, kInkFragmentShader);
     }
+    if (fillProgram_ == 0) {
+        fillProgram_ = linkProgram(kFillVertexShader, kFillFragmentShader);
+        if (fillProgram_ == 0) {
+            // Filled shapes degrade to outlines; drawing still works.
+            LOGE("fill shader unavailable, solid fills disabled");
+        }
+    }
 
     if (paperProgram_ == 0) {
         lastError_ = kErrorPaperShader;
@@ -205,6 +246,15 @@ bool Renderer::init() {
         iuScreen_ = glGetUniformLocation(inkProgram_, "uScreen");
         iuColor_ = glGetUniformLocation(inkProgram_, "uColor");
         iuHardness_ = glGetUniformLocation(inkProgram_, "uHardness");
+    }
+
+    if (fillProgram_ != 0) {
+        fuPaperSize_ = glGetUniformLocation(fillProgram_, "uPaperSize");
+        fuScale_ = glGetUniformLocation(fillProgram_, "uScale");
+        fuAngle_ = glGetUniformLocation(fillProgram_, "uAngle");
+        fuCenter_ = glGetUniformLocation(fillProgram_, "uCenter");
+        fuScreen_ = glGetUniformLocation(fillProgram_, "uScreen");
+        fuColor_ = glGetUniformLocation(fillProgram_, "uColor");
     }
 
     // Unit quad in [0,1]^2, drawn as a triangle strip.
@@ -251,12 +301,17 @@ void Renderer::shutdown() {
         glDeleteProgram(inkProgram_);
         inkProgram_ = 0;
     }
+    if (fillProgram_ != 0) {
+        glDeleteProgram(fillProgram_);
+        fillProgram_ = 0;
+    }
     inkCapacity_ = 0;
 }
 
 void Renderer::forget() {
     paperProgram_ = 0;
     inkProgram_ = 0;
+    fillProgram_ = 0;
     paperVbo_ = 0;
     inkVbo_ = 0;
     inkCapacity_ = 0;
@@ -336,11 +391,13 @@ void Renderer::drawInk(const cosmos::Document& document,
 
     for (const auto& layer : document.layers) {
         for (const auto& stroke : layer.strokes) {
-            drawStroke(stroke, paperWidth, paperHeight, scale, angle, centerX, centerY);
+            drawStroke(stroke, screenWidth, screenHeight,
+                       paperWidth, paperHeight, scale, angle, centerX, centerY);
         }
     }
     if (overlay != nullptr) {
-        drawStroke(*overlay, paperWidth, paperHeight, scale, angle, centerX, centerY);
+        drawStroke(*overlay, screenWidth, screenHeight,
+                   paperWidth, paperHeight, scale, angle, centerX, centerY);
     }
 
     glDisableVertexAttribArray(0);
@@ -351,14 +408,37 @@ void Renderer::drawInk(const cosmos::Document& document,
 }
 
 void Renderer::drawStroke(const cosmos::Stroke& stroke,
+                          int screenWidth, int screenHeight,
                           float paperWidth, float paperHeight,
                           float scale, float angle, float centerX, float centerY) {
-    (void)paperWidth;
-    (void)paperHeight;
-    (void)scale;
-    (void)angle;
-    (void)centerX;
-    (void)centerY;
+
+    const float a = static_cast<float>((stroke.color >> 24) & 0xFFu) / 255.0f;
+    const float r = static_cast<float>((stroke.color >> 16) & 0xFFu) / 255.0f;
+    const float g = static_cast<float>((stroke.color >> 8) & 0xFFu) / 255.0f;
+    const float b = static_cast<float>(stroke.color & 0xFFu) / 255.0f;
+
+    if (fillProgram_ != 0 && stroke.filled && stroke.closed && stroke.points.size() >= 3) {
+        std::vector<cosmos::InkVertex> outline;
+        cosmos::buildStrokeOutline(stroke, outline);
+        if (outline.size() >= 3) {
+            const size_t outlineBytes = outline.size() * sizeof(cosmos::InkVertex);
+            glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(outlineBytes),
+                         outline.data(), GL_STREAM_DRAW);
+            glUseProgram(fillProgram_);
+            glUniform2f(fuPaperSize_, paperWidth, paperHeight);
+            glUniform1f(fuScale_, scale);
+            glUniform1f(fuAngle_, angle);
+            glUniform2f(fuCenter_, centerX, centerY);
+            glUniform2f(fuScreen_, static_cast<float>(screenWidth),
+                        static_cast<float>(screenHeight));
+            glUniform4f(fuColor_, r, g, b, a * stroke.opacity * 0.9f);
+            glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE,
+                                  static_cast<GLsizei>(sizeof(cosmos::InkVertex)),
+                                  reinterpret_cast<const void*>(0));
+            glDrawArrays(GL_TRIANGLE_FAN, 0, static_cast<GLsizei>(outline.size()));
+            glUseProgram(inkProgram_);
+        }
+    }
 
     cosmos::buildStrokeMesh(stroke, scratch_);
     if (scratch_.size() < 4) {
@@ -376,10 +456,6 @@ void Renderer::drawStroke(const cosmos::Stroke& stroke,
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride,
                           reinterpret_cast<const void*>(sizeof(float) * 2));
 
-    const float a = static_cast<float>((stroke.color >> 24) & 0xFFu) / 255.0f;
-    const float r = static_cast<float>((stroke.color >> 16) & 0xFFu) / 255.0f;
-    const float g = static_cast<float>((stroke.color >> 8) & 0xFFu) / 255.0f;
-    const float b = static_cast<float>(stroke.color & 0xFFu) / 255.0f;
     glUniform4f(iuColor_, r, g, b, a * stroke.opacity);
 
     glDrawArrays(GL_TRIANGLE_STRIP, 0, static_cast<GLsizei>(scratch_.size()));

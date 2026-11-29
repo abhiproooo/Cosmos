@@ -474,6 +474,8 @@ A release candidate ships only when:
 | D11 | 2 | **One tool bus for core, plugins and MCP.** A plugin is a process speaking JSON-RPC over loopback, described by `manifest.json`. | Native `dlopen` ABIs break on every toolchain bump and cannot be written in other languages. A process boundary is stable, sandboxable, and language-agnostic. | Yes — an in-process fast path can be added for first-party plugins. |
 | D12 | 2 | **Chrome rebuilt as top bar + brush sliders + tool row + ibis-style palette popup.** | Phase 1b's single drawer had nowhere to put size/opacity, undo/redo, or the growing tool set. The new shell is the one the rest of V1 fills in. | Yes — it is one Kotlin file the core never sees. |
 | D13 | 2 | **A failed shader pass degrades the picture; it never blanks the surface.** | The Phase 2 paper shader failed to compile on device, `init()` returned false, and `draw()` skipped the clear, producing an apparently dead canvas even though input worked. The renderer now clears a page-coloured field when the paper pass is missing, skips only the failed pass, and publishes `GL error N` to the chrome. | Yes — restore the all-or-nothing check once shader validation runs in CI on every device. |
+| D14 | 2c | **Freehand input is stabilized, smoothed and simplified before it becomes vector art.** | Moho's reference freehand tools never store raw finger noise: they steady the pointer in screen space, append only every ~3 screen px, then smooth and simplify once on release. Our raw sampling produced shaky lines with hundreds of anchors. The parameters are exposed so the user can dial any of it back. | Yes — every setting is a slider/toggle. |
+| D15 | 2c | **A closed stroke can be filled with a solid colour; taper is opt-in.** | Closed shapes are the foundation for masks, point-key deformation and later AI shape editing. Forced taper made every stroke look needle-ended. Moho's taper defaults off, so ours does too. | Yes — `Stroke::filled` and the taper flags are per-stroke. |
 
 
 ---
@@ -586,6 +588,19 @@ MCP client ─┘
 
 A plugin = folder with `manifest.json` + an executable. It may add tools, menu entries and timeline tracks. First-party plugins (`gen.frames`, `propagate`, `lipsync`) live in the same repo, in separate folders.
 
+### 18.9 Freehand pipeline (Phase 2c)
+
+```
+raw touch (all historical samples)
+  → moving-average stabilizer, screen space, default blend 0.77
+  → append point only after > 3 screen px
+  → on release: smoothStroke (3-point, 0.25 blend) + simplifyStroke (RDP, 2 screen px)
+  → auto-close if end is within snap radius of start
+  → stroke stored as anchors with stable ids; mesh + fill derived on demand
+```
+
+Pressure→width is linear around the nominal width: `lerp(p, 1−0.95a, 1+1.0a)`. All parameters live in `BrushTuning` and are exposed over JNI, so the same values can be set by a plugin later.
+
 ---
 
 ## 19. UI specification
@@ -662,4 +677,45 @@ Rules:
 - The tier is chosen **per shot**, not per project. A film is normally 80% limited + 20% full.
 - Generation plugins draw **key poses only**; inbetweens come from propagation. A plugin that redraws every frame is out of budget and out of spec.
 - Camera moves replace redrawing: a 2 s push-in is one drawing + two keys, not 24 drawings.
+
+---
+
+## 21. Moho behaviour reference (read-only, for later phases)
+
+The scripts in `/mnt/sdcard/lua scripts moho` were read for **behaviour and math only**. No code, asset, or identifier was copied into Cosmos. These notes are the queue for later phases — they are not implemented yet unless a phase says so.
+
+### 21.1 Layer / workspace interactions
+
+| Script | Behaviour to adopt later | Phase |
+|---|---|---|
+| `LK_LayerVisibility` | Toggle visibility of all selected layers together. | 3 |
+| `LK_LayerOpacity` | Per-layer opacity with keyframes; colours encode state (green 100%, red 0%, purple preset, orange in-between). | 3 |
+| `tk_focus_layer` | "Focus layer": dim everything except the selected layer, toggle on/off. | 3 |
+| `AE_ZoomSelection` | Zoom to the current selection (distinct from fit-to-screen). | 3–4 |
+| `SZ_SwapViewMode` | Swap view mode (clean view / all guides). | 9 |
+| `Mo_LayerInterval` | Layer intervals/exposure for frame-by-frame holds. | 5 |
+| `LK_Storyboard` | Storyboard images as a tracing layer under the drawing — matches our `assets/` reference registry by id. | 8 |
+
+### 21.2 Vector tools
+
+| Script | Behaviour to adopt later | Phase |
+|---|---|---|
+| `ae_transform_points` | Move/scale/rotate selected points; weld key; shift constrains; alt disables weld or scales about centre; shift+scale squashes. | 4 (Edit tool upgrade) |
+| `ae_curvature` | Drag sideways to change curvature through selected points; alt keeps peaked points. | 4 |
+| `ANM_ROUND_CORNERS` | Round corners by setting curvature and mirroring handles; handles that collapse fall back toward the neighbouring point. | 4 |
+| `ss_lm_add_point` | Tap to add a point; weld key; alt disables weld; ctrl reverses sharp corners. | 4 |
+| `LM_Eraser` | Erase **parts of a selected shape** (cut the path), not just delete whole strokes. | 3 |
+| `MR_CurveTool` | Auto-weld radius 144 px; explicit peaked corners; weld into the middle of an existing curve (splits it). | 2c / 4 |
+| `LF_Pencil` | Stabilizer modes, 3 px screen threshold, pressure-to-width, smoothing, simplification, auto-weld, per-end taper. | 2c |
+
+### 21.3 Fake 3D without bones (locked direction)
+
+Bones are **not** required for the face/close-up look:
+
+- A closed vector shape + solid fill is a reusable cut-out.
+- Several cut-outs stacked on separate layers (eyeball, iris, pupil, shine, lid) + small per-layer offsets = parallax, read by the eye as depth.
+- A closed path used as a **mask** trims eye/mouth art drawn loosely by an AI.
+- **Point keys** store a few poses of the same stable-id points; an AI plugin edits those points, the app fills the inbetweens. This is the time-saving path: edit a shape, do not redraw it.
+
+Masks, point keys and layer parallax stay in V1. Full skeleton rigging, LBS/IK, smart bones and 2.5D multiplane remain out of scope.
 

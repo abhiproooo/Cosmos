@@ -77,6 +77,15 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         requestFrame()
     }
 
+    fun setTuning(tuning: BrushTuning) {
+        nativeSetTuning(
+            tuning.stabilizer, tuning.pressureAmount, tuning.simplify,
+            tuning.snap, tuning.snapRadiusPx,
+            tuning.taperStart, tuning.taperEnd, tuning.taperAmount, tuning.fill,
+        )
+        requestFrame()
+    }
+
     /** Ends an open pen path as an editable vector stroke. */
     fun finishPath(): Boolean = nativeFinishPath().also { if (it) requestFrame() }
 
@@ -221,6 +230,11 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     private external fun nativeSetTool(tool: Int)
     private external fun nativeSetBrush(width: Float, opacity: Float, color: Int)
     private external fun nativeSetBrushStyle(hardness: Float, taper: Float)
+    private external fun nativeSetTuning(
+        stabilizer: Float, pressureAmount: Float, simplify: Boolean,
+        snap: Boolean, snapRadiusPx: Float,
+        taperStart: Boolean, taperEnd: Boolean, taperAmount: Float, fill: Boolean,
+    )
     private external fun nativeSetInsets(top: Int, bottom: Int)
     private external fun nativeUndo(): Boolean
     private external fun nativeRedo(): Boolean

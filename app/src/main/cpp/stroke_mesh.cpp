@@ -25,10 +25,16 @@ Vec2 normalise(Vec2 v) {
     return {v.x / len, v.y / len};
 }
 
-/** Rounded pressure response: light touch still leaves a visible line. */
-float pressureCurve(float pressure) {
+/**
+ * Linear pressure response around the nominal width. The slider value is the
+ * midpoint: at full amount a light touch is 0.05x and a firm touch is 2.0x.
+ */
+float pressureFactor(float pressure, float amount) {
     const float p = std::clamp(pressure, 0.0f, 1.0f);
-    return 0.35f + 0.65f * std::sqrt(p);
+    const float a = std::clamp(amount, 0.0f, 1.0f);
+    const float minWidth = 1.0f - 0.95f * a;
+    const float maxWidth = 1.0f + 1.0f * a;
+    return std::clamp(minWidth + p * (maxWidth - minWidth), 0.02f, 2.5f);
 }
 
 void pushSample(std::vector<InkVertex>& out, Vec2 position, Vec2 normal, float half) {
@@ -96,7 +102,8 @@ std::vector<Sample> densify(const Stroke& stroke) {
 }  // namespace
 
 float strokeHalfWidth(const Stroke& stroke, const Point& point) {
-    return 0.5f * std::max(stroke.width, 0.5f) * pressureCurve(point.pressure);
+    return 0.5f * std::max(stroke.width, 0.5f) *
+           pressureFactor(point.pressure, stroke.pressureAmount);
 }
 
 void buildStrokeMesh(const Stroke& stroke, std::vector<InkVertex>& out) {
@@ -137,11 +144,101 @@ void buildStrokeMesh(const Stroke& stroke, std::vector<InkVertex>& out) {
         proxy.pressure = samples[i].pressure;
         float half = strokeHalfWidth(stroke, proxy);
 
-        // Taper the open ends to a point: cheap round-cap approximation.
-        if (!stroke.closed && (i == 0 || i + 1 == count)) {
-            half *= std::max(0.05f, 1.0f - 0.95f * stroke.taper);
+        // Taper is per-end and opt-in. With both flags off the stroke keeps
+        // the width the user drew, which is the default.
+        if (!stroke.closed) {
+            if (i == 0 && stroke.taperStart) {
+                half *= std::max(0.05f, 1.0f - 0.95f * stroke.taperAmount);
+            }
+            if (i + 1 == count && stroke.taperEnd) {
+                half *= std::max(0.05f, 1.0f - 0.95f * stroke.taperAmount);
+            }
         }
         pushSample(out, {samples[i].x, samples[i].y}, normal, half);
+    }
+}
+
+void buildStrokeOutline(const Stroke& stroke, std::vector<InkVertex>& out) {
+    out.clear();
+    for (const Sample& sample : densify(stroke)) {
+        out.push_back({sample.x, sample.y, 0.0f, 0.0f});
+    }
+}
+
+void smoothStroke(Stroke& stroke, int passes) {
+    auto& points = stroke.points;
+    if (points.size() < 3 || passes <= 0) {
+        return;
+    }
+    for (int pass = 0; pass < passes; ++pass) {
+        const std::vector<Point> source = points;
+        for (size_t i = 1; i + 1 < points.size(); ++i) {
+            const float avgX = (source[i - 1].x + source[i].x + source[i + 1].x) / 3.0f;
+            const float avgY = (source[i - 1].y + source[i].y + source[i + 1].y) / 3.0f;
+            // 0.25 blend: enough to take the edge off without melting corners.
+            points[i].x += (avgX - points[i].x) * 0.25f;
+            points[i].y += (avgY - points[i].y) * 0.25f;
+        }
+    }
+}
+
+namespace {
+
+float perpendicularDistance(const Point& p, const Point& a, const Point& b) {
+    const float dx = b.x - a.x;
+    const float dy = b.y - a.y;
+    const float lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared < 0.000001f) {
+        return std::hypot(p.x - a.x, p.y - a.y);
+    }
+    float t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared;
+    t = std::clamp(t, 0.0f, 1.0f);
+    return std::hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+void simplifyRange(const std::vector<Point>& points, size_t first, size_t last,
+                   float tolerance, std::vector<bool>& keep) {
+    if (last <= first + 1) {
+        return;
+    }
+    size_t farthest = first;
+    float maximum = tolerance;
+    for (size_t i = first + 1; i < last; ++i) {
+        const float d = perpendicularDistance(points[i], points[first], points[last]);
+        if (d > maximum) {
+            maximum = d;
+            farthest = i;
+        }
+    }
+    if (farthest == first) {
+        return;
+    }
+    keep[farthest] = true;
+    simplifyRange(points, first, farthest, tolerance, keep);
+    simplifyRange(points, farthest, last, tolerance, keep);
+}
+
+}  // namespace
+
+void simplifyStroke(Stroke& stroke, float tolerance) {
+    auto& points = stroke.points;
+    if (points.size() < 3 || tolerance <= 0.0f) {
+        return;
+    }
+    std::vector<bool> keep(points.size(), false);
+    keep.front() = true;
+    keep.back() = true;
+    simplifyRange(points, 0, points.size() - 1, tolerance, keep);
+
+    std::vector<Point> reduced;
+    reduced.reserve(points.size());
+    for (size_t i = 0; i < points.size(); ++i) {
+        if (keep[i]) {
+            reduced.push_back(points[i]);
+        }
+    }
+    if (reduced.size() >= 2) {
+        points = std::move(reduced);
     }
 }
 

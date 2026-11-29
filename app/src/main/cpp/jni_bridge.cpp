@@ -64,6 +64,19 @@ Java_com_abhiproooo_cosmos_CanvasView_nativeSetBrushStyle(JNIEnv* /*env*/, jobje
 }
 
 JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSetTuning(
+    JNIEnv* /*env*/, jobject /*thiz*/,
+    jfloat stabilizer, jfloat pressureAmount, jboolean simplify,
+    jboolean snap, jfloat snapRadiusPx,
+    jboolean taperStart, jboolean taperEnd, jfloat taperAmount,
+    jboolean fill) {
+    gCanvas.setTuning(stabilizer, pressureAmount,
+                      simplify == JNI_TRUE, snap == JNI_TRUE, snapRadiusPx,
+                      taperStart == JNI_TRUE, taperEnd == JNI_TRUE,
+                      taperAmount, fill == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeSetInsets(JNIEnv* /*env*/, jobject /*thiz*/,
                                                       jint top, jint bottom) {
     gCanvas.setInsets(static_cast<int>(top), static_cast<int>(bottom));

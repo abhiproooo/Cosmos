@@ -166,6 +166,21 @@ void CanvasView::setBrushStyle(float hardness, float taper) {
     renderer_.setHardness(brushHardness_);
 }
 
+void CanvasView::setTuning(float stabilizer, float pressureAmount, bool simplify,
+                           bool snap, float snapRadiusPx,
+                           bool taperStart, bool taperEnd, float taperAmount,
+                           bool fill) {
+    stabilizer_ = std::clamp(stabilizer, 0.0f, 0.95f);
+    pressureAmount_ = std::clamp(pressureAmount, 0.0f, 1.0f);
+    simplifyEnabled_ = simplify;
+    snapEnabled_ = snap;
+    snapRadiusPx_ = std::clamp(snapRadiusPx, 4.0f, 120.0f);
+    taperStart_ = taperStart;
+    taperEnd_ = taperEnd;
+    taperAmount_ = std::clamp(taperAmount, 0.0f, 1.0f);
+    fillEnabled_ = fill;
+}
+
 void CanvasView::setInsets(int top, int bottom) {
     if (top == insetTop_ && bottom == insetBottom_) {
         return;
@@ -191,6 +206,10 @@ bool CanvasView::onTouch(int action, int pointerCount,
     switch (action) {
         case kActionDown:
             transforming_ = false;
+            stabX_ = x0;
+            stabY_ = y0;
+            lastDrawScreenX_ = x0;
+            lastDrawScreenY_ = y0;
             if (navigationTool_) {
                 panning_ = true;
                 lastX_ = x0;
@@ -224,6 +243,30 @@ bool CanvasView::onTouch(int action, int pointerCount,
                 lastX_ = x0;
                 lastY_ = y0;
                 clampCamera();
+                return true;
+            }
+            if (drawing_) {
+                // Moving-average stabilizer, in screen pixels: the reference
+                // freehand tools use the same 0.5..0.95 blend range.
+                stabX_ += (x0 - stabX_) * (1.0f - stabilizer_);
+                stabY_ += (y0 - stabY_) * (1.0f - stabilizer_);
+                const float dx = stabX_ - lastDrawScreenX_;
+                const float dy = stabY_ - lastDrawScreenY_;
+                float px = 0.0f;
+                float py = 0.0f;
+                screenToPaper(stabX_, stabY_, px, py);
+                if (dx * dx + dy * dy > 9.0f) {
+                    addStrokePoint(px, py, pressure);
+                    lastDrawScreenX_ = stabX_;
+                    lastDrawScreenY_ = stabY_;
+                } else if (!activeStroke_.points.empty()) {
+                    // Keep the live preview under the steady point without
+                    // multiplying anchors.
+                    cosmos::Point& last = activeStroke_.points.back();
+                    last.x = px;
+                    last.y = py;
+                    last.pressure = std::clamp(pressure, 0.0f, 1.0f);
+                }
                 return true;
             }
             if (toolGesture_) {
@@ -560,6 +603,10 @@ void CanvasView::beginStroke(float px, float py, float pressure) {
     activeStroke_.color = brushColor_;
     activeStroke_.width = brushWidth_;
     activeStroke_.opacity = brushOpacity_;
+    activeStroke_.pressureAmount = pressureAmount_;
+    activeStroke_.taperStart = taperStart_;
+    activeStroke_.taperEnd = taperEnd_;
+    activeStroke_.taperAmount = taperAmount_;
     addStrokePoint(px, py, pressure);
     drawing_ = true;
 }
@@ -586,8 +633,30 @@ void CanvasView::commitStroke() {
     if (activeStroke_.points.empty()) {
         return;
     }
+
+    cosmos::Stroke stroke = activeStroke_;
+    if (simplifyEnabled_ && stroke.points.size() >= 3) {
+        cosmos::smoothStroke(stroke, 1);
+        const float tolerance = 2.0f / std::max(camera_.scale, 0.02f);
+        cosmos::simplifyStroke(stroke, tolerance);
+    }
+
+    if (snapEnabled_ && stroke.points.size() >= 4) {
+        const cosmos::Point& first = stroke.points.front();
+        const cosmos::Point& last = stroke.points.back();
+        const float radius = snapRadiusPx_ / std::max(camera_.scale, 0.02f);
+        if (std::hypot(first.x - last.x, first.y - last.y) <= radius) {
+            stroke.closed = true;
+            stroke.points.pop_back();  // welded endpoint, id retired
+            stroke.filled = fillEnabled_;
+        }
+    }
+    if (stroke.closed && fillEnabled_) {
+        stroke.filled = true;
+    }
+
     document_.beginEdit();
-    document_.activeLayer().strokes.push_back(activeStroke_);
+    document_.activeLayer().strokes.push_back(stroke);
     activeStroke_.points.clear();
 }
 
@@ -808,6 +877,7 @@ void CanvasView::commitPen(bool closed) {
     stroke.opacity = brushOpacity_;
     stroke.taper = brushTaper_;
     stroke.closed = closed;
+    stroke.filled = closed && fillEnabled_;
     stroke.points = pendingPath_;
 
     document_.beginEdit();
@@ -1024,6 +1094,9 @@ void CanvasView::commitShape() {
     }
 
     cosmos::Stroke stroke = shapeStroke();
+    if (stroke.closed && fillEnabled_) {
+        stroke.filled = true;
+    }
     stroke.id = document_.newId();
     for (auto& point : stroke.points) {
         point.id = document_.newId();

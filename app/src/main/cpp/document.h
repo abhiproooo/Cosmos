@@ -36,7 +36,12 @@ struct Stroke {
     uint32_t color = 0xFF101014u;  // ARGB
     float width = 8.0f;            // paper pixels
     float opacity = 1.0f;
-    float taper = 0.92f;           // 0 = flat ends, 1 = needle ends
+    float taper = 0.92f;           // legacy default; new strokes set per-end flags
+    float pressureAmount = 1.0f;   // 0 = no pressure, 1 = full 0.05–2.0 range
+    bool taperStart = false;
+    bool taperEnd = false;
+    float taperAmount = 0.0f;      // 0 = full width, 1 = needle tip
+    bool filled = false;
     bool closed = false;
     std::vector<Point> points;
 };

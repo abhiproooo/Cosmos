@@ -56,9 +56,13 @@ class EditorChrome @JvmOverloads constructor(
     var penPathOpen: Boolean = false
         private set
 
+    var tuning: BrushTuning = BrushTuning()
+        private set
+
     var onToolChanged: ((Tool) -> Unit)? = null
     var onBrushChanged: ((Float, Float, Int) -> Unit)? = null
     var onBrushStyleChanged: ((Float, Float) -> Unit)? = null
+    var onTuningChanged: ((BrushTuning) -> Unit)? = null
     var onUndo: (() -> Unit)? = null
     var onRedo: (() -> Unit)? = null
     var onFit: (() -> Unit)? = null
@@ -202,6 +206,9 @@ class EditorChrome @JvmOverloads constructor(
     private val libNextRect = RectF()
     private val libSizeTrack = RectF()
     private val libOpacityTrack = RectF()
+    private val libStabilizerTrack = RectF()
+    private val libPressureTrack = RectF()
+    private val toggleRects = LinkedHashMap<String, RectF>()
 
     private var toolPaletteOpen = false
     private var brushLibraryOpen = false
@@ -218,6 +225,8 @@ class EditorChrome @JvmOverloads constructor(
         NONE, UNDO, REDO, FIT, MORE, TOOL, DELETE, DESELECT, FINISH,
         PALETTE_TOOL, PALETTE_CLOSE, LIBRARY_CATEGORY, LIBRARY_PRESET,
         LIBRARY_CLOSE, LIB_PREV, LIB_NEXT, SIZE, OPACITY, LIB_SIZE, LIB_OPACITY,
+        LIB_STABILIZER, LIB_PRESSURE, TOGGLE_SMOOTH, TOGGLE_SNAP, TOGGLE_TAPER,
+        TOGGLE_FILL,
         BRUSH_CHIP, COLOUR_CHIP,
     }
 
@@ -228,6 +237,8 @@ class EditorChrome @JvmOverloads constructor(
     private var draggingOpacity = false
     private var draggingLibSize = false
     private var draggingLibOpacity = false
+    private var draggingLibStabilizer = false
+    private var draggingLibPressure = false
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
@@ -321,7 +332,8 @@ class EditorChrome @JvmOverloads constructor(
             w - Theme.dp(10f), toolRect.top - Theme.dp(10f))
 
         val headerH = Theme.dp(44f)
-        val sliderH = Theme.dp(100f)
+        val sliderH = Theme.dp(168f)
+        val toggleH = Theme.dp(40f)
         libraryCloseRect.set(libraryRect.right - Theme.dp(46f), libraryRect.top + Theme.dp(4f),
             libraryRect.right - Theme.dp(4f), libraryRect.top + Theme.dp(40f))
         libPrevRect.set(libraryRect.right - Theme.dp(146f), libraryRect.top + Theme.dp(4f),
@@ -330,7 +342,7 @@ class EditorChrome @JvmOverloads constructor(
             libraryRect.right - Theme.dp(62f), libraryRect.top + Theme.dp(40f))
 
         val listTop = libraryRect.top + headerH
-        val listBottom = libraryRect.bottom - sliderH
+        val listBottom = libraryRect.bottom - sliderH - toggleH
         BrushLibrary.categories.forEachIndexed { index, category ->
             val t = listTop + index * Theme.dp(46f)
             libCategoryRects.add(
@@ -353,10 +365,24 @@ class EditorChrome @JvmOverloads constructor(
             )
         }
 
+        val toggleNames = listOf("Smooth", "Snap", "Taper", "Fill")
+        toggleRects.clear()
+        val toggleW = (libraryRect.width() - Theme.dp(20f)) / toggleNames.size
+        toggleNames.forEachIndexed { index, name ->
+            val left = libraryRect.left + Theme.dp(10f) + index * toggleW
+            toggleRects[name] = RectF(
+                left + Theme.dp(2f), listBottom + Theme.dp(4f),
+                left + toggleW - Theme.dp(2f), listBottom + toggleH - Theme.dp(4f),
+            )
+        }
+
+        val sliderTop = listBottom + toggleH
         val trackLeft = libraryRect.left + Theme.dp(112f)
         val trackRight = libraryRect.right - Theme.dp(24f)
-        libSizeTrack.set(trackLeft, listBottom + Theme.dp(28f), trackRight, listBottom + Theme.dp(34f))
-        libOpacityTrack.set(trackLeft, listBottom + Theme.dp(70f), trackRight, listBottom + Theme.dp(76f))
+        libSizeTrack.set(trackLeft, sliderTop + Theme.dp(18f), trackRight, sliderTop + Theme.dp(24f))
+        libOpacityTrack.set(trackLeft, sliderTop + Theme.dp(56f), trackRight, sliderTop + Theme.dp(62f))
+        libStabilizerTrack.set(trackLeft, sliderTop + Theme.dp(94f), trackRight, sliderTop + Theme.dp(100f))
+        libPressureTrack.set(trackLeft, sliderTop + Theme.dp(132f), trackRight, sliderTop + Theme.dp(138f))
     }
 
     private fun notifyInsets() {
@@ -370,6 +396,12 @@ class EditorChrome @JvmOverloads constructor(
 
     private fun pushBrush() {
         onBrushChanged?.invoke(brushWidth, brushOpacity, brushColor)
+    }
+
+    private fun updateTuning(block: (BrushTuning) -> BrushTuning) {
+        tuning = block(tuning)
+        invalidate()
+        onTuningChanged?.invoke(tuning)
     }
 
     private val panelVisible: Boolean
@@ -605,10 +637,30 @@ class EditorChrome @JvmOverloads constructor(
             smallPaint.textAlign = Paint.Align.LEFT
         }
 
+        toggleRects.forEach { (name, rect) ->
+            val on = when (name) {
+                "Smooth" -> tuning.simplify
+                "Snap" -> tuning.snap
+                "Taper" -> tuning.taperStart || tuning.taperEnd
+                "Fill" -> tuning.fill
+                else -> false
+            }
+            fill.color = if (on) Theme.accent else Theme.elevatedHigh
+            canvas.drawRoundRect(rect, Theme.dp(9f), Theme.dp(9f), fill)
+            smallPaint.color = if (on) Color.WHITE else Theme.textDim
+            smallPaint.textAlign = Paint.Align.CENTER
+            canvas.drawText(name, rect.centerX(), rect.centerY() + Theme.dp(3.5f), smallPaint)
+            smallPaint.textAlign = Paint.Align.LEFT
+        }
+
         drawSlider(canvas, "Thickness", libSizeTrack, (brushWidth - 1f) / 119f,
             brushWidth.toInt().toString())
         drawSlider(canvas, "Opacity", libOpacityTrack, (brushOpacity - 0.05f) / 0.95f,
             "${(brushOpacity * 100).toInt()}%")
+        drawSlider(canvas, "Steady", libStabilizerTrack, tuning.stabilizer / 0.95f,
+            "${(tuning.stabilizer / 0.95f * 100).toInt()}%")
+        drawSlider(canvas, "Pressure", libPressureTrack, tuning.pressureAmount,
+            "${(tuning.pressureAmount * 100).toInt()}%")
     }
 
     private fun drawChevron(canvas: Canvas, rect: RectF, up: Boolean) {
@@ -711,15 +763,21 @@ class EditorChrome @JvmOverloads constructor(
                 if (draggingOpacity) { applyOpacity(x); return true }
                 if (draggingLibSize) { applyLibSize(x); return true }
                 if (draggingLibOpacity) { applyLibOpacity(x); return true }
+                if (draggingLibStabilizer) { applyStabilizer(x); return true }
+                if (draggingLibPressure) { applyPressure(x); return true }
                 return press != Press.NONE
             }
 
             MotionEvent.ACTION_UP -> {
-                if (draggingSize || draggingOpacity || draggingLibSize || draggingLibOpacity) {
+                if (draggingSize || draggingOpacity || draggingLibSize ||
+                    draggingLibOpacity || draggingLibStabilizer || draggingLibPressure
+                ) {
                     draggingSize = false
                     draggingOpacity = false
                     draggingLibSize = false
                     draggingLibOpacity = false
+                    draggingLibStabilizer = false
+                    draggingLibPressure = false
                     return true
                 }
                 when (press) {
@@ -765,6 +823,16 @@ class EditorChrome @JvmOverloads constructor(
                             invalidate()
                         }
                     }
+                    Press.TOGGLE_SMOOTH -> updateTuning { it.copy(simplify = !it.simplify) }
+                    Press.TOGGLE_SNAP -> updateTuning { it.copy(snap = !it.snap) }
+                    Press.TOGGLE_TAPER -> updateTuning {
+                        if (it.taperStart || it.taperEnd) {
+                            it.copy(taperStart = false, taperEnd = false, taperAmount = 0f)
+                        } else {
+                            it.copy(taperStart = true, taperEnd = true, taperAmount = 1f)
+                        }
+                    }
+                    Press.TOGGLE_FILL -> updateTuning { it.copy(fill = !it.fill) }
                     Press.LIBRARY_PRESET -> applyPresetAt(pressedIndex)
                     Press.LIBRARY_CLOSE -> {
                         brushLibraryOpen = false
@@ -786,6 +854,8 @@ class EditorChrome @JvmOverloads constructor(
                 draggingOpacity = false
                 draggingLibSize = false
                 draggingLibOpacity = false
+                draggingLibStabilizer = false
+                draggingLibPressure = false
                 return true
             }
         }
@@ -844,6 +914,20 @@ class EditorChrome @JvmOverloads constructor(
                 return true
             }
         }
+        toggleRects.forEach { (name, rect) ->
+            if (rect.contains(x, y)) {
+                press = when (name) {
+                    "Smooth" -> Press.TOGGLE_SMOOTH
+                    "Snap" -> Press.TOGGLE_SNAP
+                    "Taper" -> Press.TOGGLE_TAPER
+                    "Fill" -> Press.TOGGLE_FILL
+                    else -> Press.NONE
+                }
+                return@forEach
+            }
+        }
+        if (press != Press.NONE) return true
+
         if (sliderHit(libSizeTrack, x, y)) {
             draggingLibSize = true
             applyLibSize(x)
@@ -852,6 +936,16 @@ class EditorChrome @JvmOverloads constructor(
         if (sliderHit(libOpacityTrack, x, y)) {
             draggingLibOpacity = true
             applyLibOpacity(x)
+            return true
+        }
+        if (sliderHit(libStabilizerTrack, x, y)) {
+            draggingLibStabilizer = true
+            applyStabilizer(x)
+            return true
+        }
+        if (sliderHit(libPressureTrack, x, y)) {
+            draggingLibPressure = true
+            applyPressure(x)
             return true
         }
         return true
@@ -906,5 +1000,15 @@ class EditorChrome @JvmOverloads constructor(
         brushOpacity = 0.05f + t * 0.95f
         invalidate()
         pushBrush()
+    }
+
+    private fun applyStabilizer(x: Float) {
+        val t = ((x - libStabilizerTrack.left) / libStabilizerTrack.width()).coerceIn(0f, 1f)
+        updateTuning { it.copy(stabilizer = t * 0.95f) }
+    }
+
+    private fun applyPressure(x: Float) {
+        val t = ((x - libPressureTrack.left) / libPressureTrack.width()).coerceIn(0f, 1f)
+        updateTuning { it.copy(pressureAmount = t) }
     }
 }

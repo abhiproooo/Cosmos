@@ -26,4 +26,13 @@ float strokeHalfWidth(const Stroke& stroke, const Point& point);
 /** Rebuilds the triangle-strip ribbon for a stroke. Deterministic. */
 void buildStrokeMesh(const Stroke& stroke, std::vector<InkVertex>& out);
 
+/** Closed outline points for the solid fill pass. */
+void buildStrokeOutline(const Stroke& stroke, std::vector<InkVertex>& out);
+
+/** One 3-point averaging pass, as used by the reference freehand tools. */
+void smoothStroke(Stroke& stroke, int passes);
+
+/** Drops points that do not change the shape beyond [tolerance] paper px. */
+void simplifyStroke(Stroke& stroke, float tolerance);
+
 }  // namespace cosmos
