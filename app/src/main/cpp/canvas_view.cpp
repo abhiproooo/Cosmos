@@ -23,10 +23,47 @@ constexpr int kActionPointerUp = 5;
 constexpr float kHalfPi = 1.5707963267948966f;
 constexpr float kSnapTolerance = 0.0872665f;  // 5 degrees
 
+constexpr uint32_t kAccentColour = 0xFFF5325Bu;
+
 /** Snaps to 0 / 90 / 180 / 270 when the user is within 5 degrees of it. */
 float snapAngle(float angle) {
     const float nearest = std::round(angle / kHalfPi) * kHalfPi;
     return (std::fabs(angle - nearest) < kSnapTolerance) ? nearest : angle;
+}
+
+float distanceToSegment(float px, float py,
+                        const cosmos::Point& a, const cosmos::Point& b) {
+    const float dx = b.x - a.x;
+    const float dy = b.y - a.y;
+    const float lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared < 0.000001f) {
+        return std::hypot(px - a.x, py - a.y);
+    }
+    float t = ((px - a.x) * dx + (py - a.y) * dy) / lengthSquared;
+    t = std::clamp(t, 0.0f, 1.0f);
+    const float cx = a.x + t * dx;
+    const float cy = a.y + t * dy;
+    return std::hypot(px - cx, py - cy);
+}
+
+bool pointInPolygon(float px, float py, const std::vector<cosmos::Point>& poly) {
+    bool inside = false;
+    const size_t count = poly.size();
+    if (count < 3) {
+        return false;
+    }
+    for (size_t i = 0, j = count - 1; i < count; j = i++) {
+        const float xi = poly[i].x;
+        const float yi = poly[i].y;
+        const float xj = poly[j].x;
+        const float yj = poly[j].y;
+        const bool crosses = ((yi > py) != (yj > py)) &&
+                             (px < (xj - xi) * (py - yi) / (yj - yi) + xi);
+        if (crosses) {
+            inside = !inside;
+        }
+    }
+    return inside;
 }
 
 }  // namespace
@@ -86,29 +123,62 @@ void CanvasView::onSurfaceDestroyed() {
     fitted_ = false;
     panning_ = false;
     transforming_ = false;
+    toolGesture_ = false;
+    drawing_ = false;
+    erasing_ = false;
+    lassoing_ = false;
 }
 
 void CanvasView::setTool(int tool) {
-    navigationTool_ = (tool == 0);
+    tool_ = tool;
+    navigationTool_ = (tool == kToolPan);
     if (!navigationTool_) {
         panning_ = false;
+    }
+    cancelToolGesture();
+    if (navigationTool_) {
+        selection_.clear();
+        buildOverlay();
+    }
+}
+
+void CanvasView::setBrush(float width, float opacity, uint32_t color) {
+    brushWidth_ = std::clamp(width, 1.0f, 400.0f);
+    brushOpacity_ = std::clamp(opacity, 0.02f, 1.0f);
+    brushColor_ = color;
+}
+
+void CanvasView::setInsets(int top, int bottom) {
+    if (top == insetTop_ && bottom == insetBottom_) {
+        return;
+    }
+    insetTop_ = top;
+    insetBottom_ = bottom;
+    if (ready_) {
+        fitToScreen();
     }
 }
 
 bool CanvasView::onTouch(int action, int pointerCount,
-                         float x0, float y0, float x1, float y1) {
+                         float x0, float y0, float x1, float y1, float pressure) {
     switch (action) {
         case kActionDown:
             transforming_ = false;
-            panning_ = navigationTool_;
-            lastX_ = x0;
-            lastY_ = y0;
-            return false;
+            if (navigationTool_) {
+                panning_ = true;
+                lastX_ = x0;
+                lastY_ = y0;
+                return false;
+            }
+            return beginToolGesture(x0, y0, pressure);
 
         case kActionPointerDown:
             if (pointerCount >= 2) {
+                if (toolGesture_) {
+                    cancelToolGesture();
+                }
                 beginTransform(x0, y0, x1, y1);
-                return false;
+                return true;
             }
             return false;
 
@@ -129,12 +199,19 @@ bool CanvasView::onTouch(int action, int pointerCount,
                 clampCamera();
                 return true;
             }
+            if (toolGesture_) {
+                return continueToolGesture(x0, y0, pressure);
+            }
             return false;
 
         case kActionPointerUp:
             if (pointerCount <= 0) {
                 panning_ = false;
                 transforming_ = false;
+                if (toolGesture_) {
+                    cancelToolGesture();
+                    return true;
+                }
             } else if (pointerCount == 1) {
                 // One finger left: hand control back to the active tool.
                 transforming_ = false;
@@ -145,14 +222,20 @@ bool CanvasView::onTouch(int action, int pointerCount,
             return false;
 
         case kActionUp:
+            if (toolGesture_) {
+                panning_ = false;
+                transforming_ = false;
+                return endToolGesture();
+            }
             panning_ = false;
             transforming_ = false;
             return handleTap(x0, y0);
 
         case kActionCancel:
+            cancelToolGesture();
             panning_ = false;
             transforming_ = false;
-            return false;
+            return true;
 
         default:
             return false;
@@ -189,8 +272,8 @@ bool CanvasView::updateTransform(float x0, float y0, float x1, float y1) {
     angle = snapAngle(angle);
 
     // Keep the paper point that started under the midpoint under the midpoint.
-    const float dx = (anchorPaperX_ - kPaperWidth * 0.5f) * scale;
-    const float dy = (anchorPaperY_ - kPaperHeight * 0.5f) * scale;
+    const float dx = (anchorPaperX_ - document_.width * 0.5f) * scale;
+    const float dy = (anchorPaperY_ - document_.height * 0.5f) * scale;
     const float c = std::cos(angle);
     const float s = std::sin(angle);
 
@@ -228,12 +311,14 @@ void CanvasView::fitToScreen() {
     if (width_ <= 0 || height_ <= 0) {
         return;
     }
-    const float scaleX = static_cast<float>(width_) / kPaperWidth;
-    const float scaleY = static_cast<float>(height_) / kPaperHeight;
+    const float availableHeight =
+        std::max(1.0f, static_cast<float>(height_ - insetTop_ - insetBottom_));
+    const float scaleX = static_cast<float>(width_) / document_.width;
+    const float scaleY = availableHeight / document_.height;
     camera_.scale = std::min(scaleX, scaleY) * 0.92f;
     camera_.angle = 0.0f;
     camera_.centerX = static_cast<float>(width_) * 0.5f;
-    camera_.centerY = static_cast<float>(height_) * 0.5f;
+    camera_.centerY = static_cast<float>(insetTop_) + availableHeight * 0.5f;
     fitted_ = true;
 }
 
@@ -243,8 +328,8 @@ void CanvasView::clampCamera() {
     }
     // Keep the paper's bounding circle overlapping the screen, but allow the
     // centre to travel far off-screen when zoomed in so edges stay reachable.
-    const float halfDiag = 0.5f * std::sqrt(kPaperWidth * kPaperWidth +
-                                            kPaperHeight * kPaperHeight) * camera_.scale;
+    const float halfDiag = 0.5f * std::sqrt(document_.width * document_.width +
+                                            document_.height * document_.height) * camera_.scale;
     const float maxDistance = halfDiag + 0.25f * std::min(static_cast<float>(width_),
                                                           static_cast<float>(height_));
 
@@ -262,8 +347,8 @@ void CanvasView::clampCamera() {
 }
 
 void CanvasView::paperToScreen(float px, float py, float& sx, float& sy) const {
-    const float dx = (px - kPaperWidth * 0.5f) * camera_.scale;
-    const float dy = (py - kPaperHeight * 0.5f) * camera_.scale;
+    const float dx = (px - document_.width * 0.5f) * camera_.scale;
+    const float dy = (py - document_.height * 0.5f) * camera_.scale;
     const float c = std::cos(camera_.angle);
     const float s = std::sin(camera_.angle);
     sx = camera_.centerX + dx * c - dy * s;
@@ -278,9 +363,359 @@ void CanvasView::screenToPaper(float sx, float sy, float& px, float& py) const {
     const float rx = dx * c + dy * s;
     const float ry = -dx * s + dy * c;
     const float scale = camera_.scale > 0.0001f ? camera_.scale : 0.0001f;
-    px = rx / scale + kPaperWidth * 0.5f;
-    py = ry / scale + kPaperHeight * 0.5f;
+    px = rx / scale + document_.width * 0.5f;
+    py = ry / scale + document_.height * 0.5f;
 }
+
+// ---------------------------------------------------------------- tool gestures
+
+bool CanvasView::beginToolGesture(float sx, float sy, float pressure) {
+    float px = 0.0f;
+    float py = 0.0f;
+    screenToPaper(sx, sy, px, py);
+
+    switch (tool_) {
+        case kToolPencil:
+        case kToolBrush:
+        case kToolMarker:
+            toolGesture_ = true;
+            beginStroke(px, py, pressure);
+            return true;
+
+        case kToolEraser:
+            toolGesture_ = true;
+            erasing_ = true;
+            eraseEdited_ = false;
+            eraserPath_.clear();
+            eraserPath_.push_back({px, py, 1.0f, 0});
+            eraseAlong(px, py);
+            return true;
+
+        case kToolLasso:
+            toolGesture_ = true;
+            lassoing_ = true;
+            lassoPath_.clear();
+            selection_.clear();
+            lassoPath_.push_back({px, py, 1.0f, 0});
+            buildOverlay();
+            return true;
+
+        case kToolEyedropper: {
+            const uint32_t sampled = sampleColour(px, py);
+            if (sampled != 0u) {
+                brushColor_ = sampled;
+            }
+            toolGesture_ = false;
+            return false;
+        }
+
+        default:
+            toolGesture_ = false;
+            return false;
+    }
+}
+
+bool CanvasView::continueToolGesture(float sx, float sy, float pressure) {
+    float px = 0.0f;
+    float py = 0.0f;
+    screenToPaper(sx, sy, px, py);
+
+    if (drawing_) {
+        addStrokePoint(px, py, pressure);
+        return true;
+    }
+    if (erasing_) {
+        const float dx = px - eraserPath_.back().x;
+        const float dy = py - eraserPath_.back().y;
+        if (dx * dx + dy * dy < 4.0f) {
+            return false;
+        }
+        eraserPath_.push_back({px, py, 1.0f, 0});
+        eraseAlong(px, py);
+        return true;
+    }
+    if (lassoing_) {
+        lassoPath_.push_back({px, py, 1.0f, 0});
+        buildOverlay();
+        return true;
+    }
+    return false;
+}
+
+bool CanvasView::endToolGesture() {
+    bool changed = false;
+
+    if (drawing_) {
+        commitStroke();
+        changed = true;
+    }
+    if (erasing_) {
+        erasing_ = false;
+        eraserPath_.clear();
+        changed = true;
+    }
+    if (lassoing_) {
+        lassoing_ = false;
+        updateLassoSelection();
+        lassoPath_.clear();
+        buildOverlay();
+        changed = true;
+    }
+
+    toolGesture_ = false;
+    return changed;
+}
+
+void CanvasView::cancelToolGesture() {
+    drawing_ = false;
+    activeStroke_.points.clear();
+    erasing_ = false;
+    eraserPath_.clear();
+    lassoing_ = false;
+    lassoPath_.clear();
+    toolGesture_ = false;
+    buildOverlay();
+}
+
+// --------------------------------------------------------------------- strokes
+
+void CanvasView::beginStroke(float px, float py, float pressure) {
+    activeStroke_ = cosmos::Stroke();
+    activeStroke_.id = document_.newId();
+    activeStroke_.brush = static_cast<uint32_t>(tool_);
+    activeStroke_.color = brushColor_;
+    activeStroke_.width = brushWidth_;
+    activeStroke_.opacity = brushOpacity_;
+    addStrokePoint(px, py, pressure);
+    drawing_ = true;
+}
+
+void CanvasView::addStrokePoint(float px, float py, float pressure) {
+    if (!activeStroke_.points.empty()) {
+        const cosmos::Point& last = activeStroke_.points.back();
+        const float dx = px - last.x;
+        const float dy = py - last.y;
+        if (dx * dx + dy * dy < 2.25f) {
+            return;
+        }
+    }
+    cosmos::Point point;
+    point.x = px;
+    point.y = py;
+    point.pressure = std::clamp(pressure, 0.0f, 1.0f);
+    point.id = document_.newId();
+    activeStroke_.points.push_back(point);
+}
+
+void CanvasView::commitStroke() {
+    drawing_ = false;
+    if (activeStroke_.points.empty()) {
+        return;
+    }
+    document_.beginEdit();
+    document_.activeLayer().strokes.push_back(activeStroke_);
+    activeStroke_.points.clear();
+}
+
+void CanvasView::eraseAlong(float px, float py) {
+    const float radius = std::max(brushWidth_ * 0.5f, 4.0f);
+    auto& strokes = document_.activeLayer().strokes;
+
+    std::vector<size_t> hits;
+    for (size_t i = 0; i < strokes.size(); ++i) {
+        const auto& points = strokes[i].points;
+        if (points.empty()) {
+            continue;
+        }
+        bool hit = false;
+        if (points.size() == 1) {
+            hit = std::hypot(points[0].x - px, points[0].y - py) <= radius;
+        } else {
+            for (size_t p = 0; p + 1 < points.size() && !hit; ++p) {
+                hit = distanceToSegment(px, py, points[p], points[p + 1]) <= radius;
+            }
+        }
+        if (hit) {
+            hits.push_back(i);
+        }
+    }
+
+    if (hits.empty()) {
+        return;
+    }
+    if (!eraseEdited_) {
+        document_.beginEdit();
+        eraseEdited_ = true;
+    }
+    for (auto it = hits.rbegin(); it != hits.rend(); ++it) {
+        strokes.erase(strokes.begin() + static_cast<long>(*it));
+    }
+}
+
+void CanvasView::updateLassoSelection() {
+    selection_.clear();
+    if (lassoPath_.size() < 3) {
+        return;
+    }
+    for (const auto& stroke : document_.activeLayer().strokes) {
+        if (stroke.points.empty()) {
+            continue;
+        }
+        float sumX = 0.0f;
+        float sumY = 0.0f;
+        for (const auto& point : stroke.points) {
+            sumX += point.x;
+            sumY += point.y;
+        }
+        const float cx = sumX / static_cast<float>(stroke.points.size());
+        const float cy = sumY / static_cast<float>(stroke.points.size());
+        if (pointInPolygon(cx, cy, lassoPath_)) {
+            selection_.push_back(stroke.id);
+        }
+    }
+}
+
+void CanvasView::buildOverlay() {
+    hasOverlay_ = false;
+    overlay_ = cosmos::Stroke();
+    overlay_.color = kAccentColour;
+    overlay_.width = 2.2f / std::max(camera_.scale, 0.02f);
+    overlay_.opacity = 1.0f;
+
+    if (lassoing_ && lassoPath_.size() >= 2) {
+        overlay_.points = lassoPath_;
+        hasOverlay_ = true;
+        return;
+    }
+    if (selection_.empty()) {
+        return;
+    }
+
+    // Selection bounds as a closed rectangle.
+    float minX = 1e9f;
+    float minY = 1e9f;
+    float maxX = -1e9f;
+    float maxY = -1e9f;
+    for (const auto& stroke : document_.activeLayer().strokes) {
+        bool selected = false;
+        for (uint32_t id : selection_) {
+            if (id == stroke.id) {
+                selected = true;
+                break;
+            }
+        }
+        if (!selected) {
+            continue;
+        }
+        for (const auto& point : stroke.points) {
+            minX = std::min(minX, point.x);
+            minY = std::min(minY, point.y);
+            maxX = std::max(maxX, point.x);
+            maxY = std::max(maxY, point.y);
+        }
+    }
+    if (maxX < minX) {
+        return;
+    }
+
+    const float pad = 12.0f / std::max(camera_.scale, 0.02f);
+    minX -= pad;
+    minY -= pad;
+    maxX += pad;
+    maxY += pad;
+
+    auto add = [&](float x, float y) {
+        cosmos::Point point;
+        point.x = x;
+        point.y = y;
+        point.pressure = 1.0f;
+        point.id = 0;
+        overlay_.points.push_back(point);
+    };
+    add(minX, minY);
+    add(maxX, minY);
+    add(maxX, maxY);
+    add(minX, maxY);
+    add(minX, minY);
+    hasOverlay_ = true;
+}
+
+uint32_t CanvasView::sampleColour(float px, float py) const {
+    uint32_t best = 0u;
+    float bestDistance = 1e9f;
+    for (const auto& stroke : document_.activeLayer().strokes) {
+        for (const auto& point : stroke.points) {
+            const float distance = std::hypot(point.x - px, point.y - py);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = stroke.color;
+            }
+        }
+    }
+    return best;
+}
+
+// -------------------------------------------------------------------- commands
+
+bool CanvasView::undo() {
+    selection_.clear();
+    buildOverlay();
+    return document_.undo();
+}
+
+bool CanvasView::redo() {
+    selection_.clear();
+    buildOverlay();
+    return document_.redo();
+}
+
+bool CanvasView::clearAll() {
+    document_.clearAll();
+    selection_.clear();
+    buildOverlay();
+    return true;
+}
+
+bool CanvasView::deleteSelection() {
+    if (selection_.empty()) {
+        return false;
+    }
+    document_.beginEdit();
+    auto& strokes = document_.activeLayer().strokes;
+    strokes.erase(
+        std::remove_if(strokes.begin(), strokes.end(),
+                       [this](const cosmos::Stroke& stroke) {
+                           for (uint32_t id : selection_) {
+                               if (id == stroke.id) {
+                                   return true;
+                               }
+                           }
+                           return false;
+                       }),
+        strokes.end());
+    selection_.clear();
+    buildOverlay();
+    return true;
+}
+
+bool CanvasView::clearSelection() {
+    if (selection_.empty()) {
+        return false;
+    }
+    selection_.clear();
+    buildOverlay();
+    return true;
+}
+
+int CanvasView::strokeCount() const {
+    int count = 0;
+    for (const auto& layer : document_.layers) {
+        count += static_cast<int>(layer.strokes.size());
+    }
+    return count;
+}
+
+// ---------------------------------------------------------------------- render
 
 void CanvasView::draw() {
     if (!ready_ || !egl_.valid()) {
@@ -289,8 +724,20 @@ void CanvasView::draw() {
     if (!egl_.makeCurrent()) {
         return;
     }
-    renderer_.draw(width_, height_, kPaperWidth, kPaperHeight,
+
+    cosmos::Stroke preview;
+    const cosmos::Stroke* overlay = nullptr;
+    if (drawing_ && !activeStroke_.points.empty()) {
+        preview = activeStroke_;
+        overlay = &preview;
+    } else if (hasOverlay_) {
+        overlay = &overlay_;
+    }
+
+    renderer_.draw(width_, height_,
+                   document_.width, document_.height,
                    camera_.scale, camera_.angle,
-                   camera_.centerX, camera_.centerY);
+                   camera_.centerX, camera_.centerY,
+                   document_, overlay);
     egl_.swap();
 }

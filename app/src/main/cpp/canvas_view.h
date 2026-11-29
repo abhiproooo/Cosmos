@@ -2,17 +2,23 @@
 
 #include <android/native_window.h>
 
+#include <cstdint>
+#include <vector>
+
+#include "document.h"
 #include "egl_core.h"
 #include "renderer.h"
+#include "stroke_mesh.h"
 
 /**
- * Canvas camera + gesture handling.
+ * Canvas camera, gesture handling and the vector ink surface.
  *
  * Gestures:
  *   - Two fingers: drag + pinch zoom + rotate, all at once, anchored to the
- *     paper point under the midpoint of the fingers.
- *   - One finger: pan, but ONLY when the navigation (Move) tool is active.
- *     With a drawing tool selected the single finger is reserved for the tool.
+ *     paper point under the midpoint of the fingers. A drawing gesture in
+ *     progress is discarded when the second finger lands.
+ *   - One finger: pan when the Move tool is active; otherwise it belongs to the
+ *     active tool (draw / erase / lasso).
  *   - Double tap (Move tool): reset to fit-to-screen, rotation zeroed.
  *
  * There is no render loop. draw() runs once per invalidation, driven by a
@@ -20,16 +26,42 @@
  */
 class CanvasView {
 public:
+    /** Mirrors com.abhiproooo.cosmos.Tool.nativeId. */
+    enum ToolId {
+        kToolPan = 0,
+        kToolPencil = 1,
+        kToolBrush = 2,
+        kToolMarker = 3,
+        kToolEraser = 4,
+        kToolLasso = 5,
+        kToolFill = 6,
+        kToolText = 7,
+        kToolShape = 8,
+        kToolEyedropper = 9,
+    };
+
     void onSurfaceCreated(ANativeWindow* window, int width, int height);
     void onSurfaceChanged(int width, int height);
     void onSurfaceDestroyed();
 
-    /** Returns true when the camera changed and a redraw is required. */
+    /** Returns true when something changed and a redraw is required. */
     bool onTouch(int action, int pointerCount,
-                 float x0, float y0, float x1, float y1);
+                 float x0, float y0, float x1, float y1, float pressure);
 
-    /** 0 = navigation tool (one finger pans); anything else = drawing tool. */
     void setTool(int tool);
+    void setBrush(float width, float opacity, uint32_t color);
+    void setInsets(int top, int bottom);
+
+    bool undo();
+    bool redo();
+    bool clearAll();
+    bool deleteSelection();
+    bool clearSelection();
+    bool hasSelection() const { return !selection_.empty(); }
+    int strokeCount() const;
+    int selectionCount() const { return static_cast<int>(selection_.size()); }
+    uint32_t brushColor() const { return brushColor_; }
+
     void fitToScreen();
 
     void draw();
@@ -50,15 +82,52 @@ private:
     void paperToScreen(float px, float py, float& sx, float& sy) const;
     void screenToPaper(float sx, float sy, float& px, float& py) const;
 
+    bool beginToolGesture(float sx, float sy, float pressure);
+    bool continueToolGesture(float sx, float sy, float pressure);
+    bool endToolGesture();
+    void cancelToolGesture();
+
+    void beginStroke(float px, float py, float pressure);
+    void addStrokePoint(float px, float py, float pressure);
+    void commitStroke();
+
+    void eraseAlong(float px, float py);
+    void updateLassoSelection();
+    void buildOverlay();
+    uint32_t sampleColour(float px, float py) const;
+
     EglCore egl_;
     Renderer renderer_;
     ANativeWindow* window_ = nullptr;
     Camera camera_;
     int width_ = 0;
     int height_ = 0;
+    int insetTop_ = 0;
+    int insetBottom_ = 0;
     bool ready_ = false;
     bool fitted_ = false;
     bool navigationTool_ = true;
+    int tool_ = kToolPan;
+
+    cosmos::Document document_;
+    float brushWidth_ = 8.0f;
+    float brushOpacity_ = 1.0f;
+    uint32_t brushColor_ = 0xFF101014u;
+
+    cosmos::Stroke activeStroke_;
+    bool drawing_ = false;
+    bool toolGesture_ = false;
+
+    std::vector<cosmos::Point> eraserPath_;
+    bool erasing_ = false;
+    bool eraseEdited_ = false;
+
+    std::vector<cosmos::Point> lassoPath_;
+    bool lassoing_ = false;
+    std::vector<uint32_t> selection_;
+
+    cosmos::Stroke overlay_;
+    bool hasOverlay_ = false;
 
     bool panning_ = false;
     float lastX_ = 0.0f;
@@ -76,8 +145,6 @@ private:
     float lastTapX_ = 0.0f;
     float lastTapY_ = 0.0f;
 
-    static constexpr float kPaperWidth = 1080.0f;
-    static constexpr float kPaperHeight = 1920.0f;
     static constexpr float kMinScale = 0.05f;
     static constexpr float kMaxScale = 20.0f;
 };

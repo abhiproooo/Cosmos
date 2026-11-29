@@ -2,32 +2,62 @@
 
 #include <GLES3/gl3.h>
 
+#include <vector>
+
+#include "document.h"
+#include "stroke_mesh.h"
+
 /**
- * Phase 1 renderer: draws the paper surface as one transformed quad.
+ * Thin GLES 3.0 renderer: paper quad first, then vector ink on top.
  *
- * This is deliberately a narrow interface — a future Skia-backed renderer can
- * implement the same draw() without the canvas or camera code changing.
+ * Everything is a pure function of (camera, document). No animation, no state
+ * that survives a frame, so an idle canvas costs nothing.
  */
 class Renderer {
 public:
     bool init();
     void shutdown();
-    /** Drops handles without GL calls; use when the context is being destroyed. */
+
+    /** Called when the EGL context is about to be lost; drops GL handles. */
     void forget();
-    bool ready() const { return program_ != 0; }
 
     void draw(int screenWidth, int screenHeight,
               float paperWidth, float paperHeight,
-              float scale, float angle,
-              float centerX, float centerY);
+              float scale, float angle, float centerX, float centerY,
+              const cosmos::Document& document,
+              const cosmos::Stroke* overlay);
 
 private:
-    GLuint program_ = 0;
-    GLuint vbo_ = 0;
+    void drawPaper(int screenWidth, int screenHeight,
+                   float paperWidth, float paperHeight,
+                   float scale, float angle, float centerX, float centerY);
+    void drawInk(const cosmos::Document& document,
+                 const cosmos::Stroke* overlay,
+                 int screenWidth, int screenHeight,
+                 float paperWidth, float paperHeight,
+                 float scale, float angle, float centerX, float centerY);
+    void drawStroke(const cosmos::Stroke& stroke,
+                    float paperWidth, float paperHeight,
+                    float scale, float angle, float centerX, float centerY);
+
+    GLuint paperProgram_ = 0;
+    GLuint paperVbo_ = 0;
     GLint uPaperSize_ = -1;
     GLint uScale_ = -1;
     GLint uAngle_ = -1;
     GLint uCenter_ = -1;
     GLint uScreen_ = -1;
     GLint uColor_ = -1;
+
+    GLuint inkProgram_ = 0;
+    GLuint inkVbo_ = 0;
+    GLint iuPaperSize_ = -1;
+    GLint iuScale_ = -1;
+    GLint iuAngle_ = -1;
+    GLint iuCenter_ = -1;
+    GLint iuScreen_ = -1;
+    GLint iuColor_ = -1;
+
+    std::vector<cosmos::InkVertex> scratch_;
+    size_t inkCapacity_ = 0;
 };

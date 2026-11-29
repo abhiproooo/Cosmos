@@ -7,6 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_library(cosmos SHARED
     jni_bridge.cpp
     canvas_view.cpp
+    document.cpp
+    stroke_mesh.cpp
     egl_core.cpp
     renderer.cpp)
 

@@ -36,10 +36,11 @@ JNIEXPORT jboolean JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeTouch(JNIEnv* /*env*/, jobject /*thiz*/,
                                                   jint action, jint count,
                                                   jfloat x0, jfloat y0,
-                                                  jfloat x1, jfloat y1) {
+                                                  jfloat x1, jfloat y1,
+                                                  jfloat pressure) {
     const bool changed = gCanvas.onTouch(static_cast<int>(action),
                                          static_cast<int>(count),
-                                         x0, y0, x1, y1);
+                                         x0, y0, x1, y1, pressure);
     return changed ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -47,6 +48,59 @@ JNIEXPORT void JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeSetTool(JNIEnv* /*env*/, jobject /*thiz*/,
                                                     jint tool) {
     gCanvas.setTool(static_cast<int>(tool));
+}
+
+JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSetBrush(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                     jfloat width, jfloat opacity,
+                                                     jint color) {
+    gCanvas.setBrush(width, opacity, static_cast<uint32_t>(color));
+}
+
+JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSetInsets(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                      jint top, jint bottom) {
+    gCanvas.setInsets(static_cast<int>(top), static_cast<int>(bottom));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeUndo(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return gCanvas.undo() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeRedo(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return gCanvas.redo() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeClear(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return gCanvas.clearAll() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeDeleteSelection(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return gCanvas.deleteSelection() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeClearSelection(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return gCanvas.clearSelection() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeStrokeCount(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return static_cast<jint>(gCanvas.strokeCount());
+}
+
+JNIEXPORT jint JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSelectionCount(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return static_cast<jint>(gCanvas.selectionCount());
+}
+
+JNIEXPORT jint JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeBrushColor(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return static_cast<jint>(gCanvas.brushColor());
 }
 
 JNIEXPORT void JNICALL

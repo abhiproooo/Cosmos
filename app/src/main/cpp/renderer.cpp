@@ -8,7 +8,7 @@
 
 namespace {
 
-constexpr char kVertexShader[] = R"GLSL(#version 300 es
+constexpr char kPaperVertexShader[] = R"GLSL(#version 300 es
 layout(location = 0) in vec2 aPos;
 
 uniform vec2  uPaperSize;
@@ -35,7 +35,7 @@ void main() {
 }
 )GLSL";
 
-constexpr char kFragmentShader[] = R"GLSL(#version 300 es
+constexpr char kPaperFragmentShader[] = R"GLSL(#version 300 es
 precision highp float;
 
 in vec2 vUV;
@@ -66,6 +66,58 @@ void main() {
 }
 )GLSL";
 
+constexpr char kInkVertexShader[] = R"GLSL(#version 300 es
+layout(location = 0) in vec2 aPos;      // paper pixels
+layout(location = 1) in vec2 aOffset;   // x = signed offset, y = half width
+
+uniform vec2  uPaperSize;
+uniform float uScale;
+uniform float uAngle;
+uniform vec2  uCenter;
+uniform vec2  uScreen;
+
+out vec2 vOffset;
+
+void main() {
+    vec2 local = (aPos - uPaperSize * 0.5) * uScale;
+    float c = cos(uAngle);
+    float s = sin(uAngle);
+    vec2 rotated = vec2(local.x * c - local.y * s,
+                        local.x * s + local.y * c);
+    vec2 screen = rotated + uCenter;
+
+    vec2 clip = vec2(screen.x / uScreen.x * 2.0 - 1.0,
+                     1.0 - screen.y / uScreen.y * 2.0);
+    gl_Position = vec4(clip, 0.0, 1.0);
+    vOffset = aOffset;
+}
+)GLSL";
+
+constexpr char kInkFragmentShader[] = R"GLSL(#version 300 es
+precision highp float;
+
+in vec2 vOffset;
+
+uniform vec4 uColor;
+
+out vec4 fragColor;
+
+void main() {
+    float distance = abs(vOffset.x);
+    float halfWidth = vOffset.y;
+    if (halfWidth <= 0.0001) {
+        discard;
+    }
+    // ~1 screen pixel of anti-aliasing, derived from the interpolated offset.
+    float aa = max(fwidth(distance), 0.0001);
+    float alpha = 1.0 - smoothstep(halfWidth - aa, halfWidth + aa, distance);
+    if (alpha <= 0.002) {
+        discard;
+    }
+    fragColor = vec4(uColor.rgb, uColor.a * alpha);
+}
+)GLSL";
+
 GLuint compileShader(GLenum type, const char* source) {
     GLuint shader = glCreateShader(type);
     if (shader == 0) {
@@ -87,45 +139,60 @@ GLuint compileShader(GLenum type, const char* source) {
     return shader;
 }
 
-}  // namespace
-
-bool Renderer::init() {
-    if (program_ != 0) {
-        return true;
-    }
-
-    GLuint vertex = compileShader(GL_VERTEX_SHADER, kVertexShader);
-    GLuint fragment = compileShader(GL_FRAGMENT_SHADER, kFragmentShader);
+GLuint linkProgram(const char* vertexSource, const char* fragmentSource) {
+    GLuint vertex = compileShader(GL_VERTEX_SHADER, vertexSource);
+    GLuint fragment = compileShader(GL_FRAGMENT_SHADER, fragmentSource);
     if (vertex == 0 || fragment == 0) {
         if (vertex != 0) glDeleteShader(vertex);
         if (fragment != 0) glDeleteShader(fragment);
-        return false;
+        return 0;
     }
 
-    program_ = glCreateProgram();
-    glAttachShader(program_, vertex);
-    glAttachShader(program_, fragment);
-    glLinkProgram(program_);
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vertex);
+    glAttachShader(program, fragment);
+    glLinkProgram(program);
     glDeleteShader(vertex);
     glDeleteShader(fragment);
 
     GLint ok = 0;
-    glGetProgramiv(program_, GL_LINK_STATUS, &ok);
+    glGetProgramiv(program, GL_LINK_STATUS, &ok);
     if (ok != GL_TRUE) {
         char log[1024] = {0};
-        glGetProgramInfoLog(program_, sizeof(log), nullptr, log);
+        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
         LOGE("program link failed: %s", log);
-        glDeleteProgram(program_);
-        program_ = 0;
+        glDeleteProgram(program);
+        return 0;
+    }
+    return program;
+}
+
+}  // namespace
+
+bool Renderer::init() {
+    if (paperProgram_ != 0 && inkProgram_ != 0) {
+        return true;
+    }
+
+    paperProgram_ = linkProgram(kPaperVertexShader, kPaperFragmentShader);
+    inkProgram_ = linkProgram(kInkVertexShader, kInkFragmentShader);
+    if (paperProgram_ == 0 || inkProgram_ == 0) {
         return false;
     }
 
-    uPaperSize_ = glGetUniformLocation(program_, "uPaperSize");
-    uScale_ = glGetUniformLocation(program_, "uScale");
-    uAngle_ = glGetUniformLocation(program_, "uAngle");
-    uCenter_ = glGetUniformLocation(program_, "uCenter");
-    uScreen_ = glGetUniformLocation(program_, "uScreen");
-    uColor_ = glGetUniformLocation(program_, "uColor");
+    uPaperSize_ = glGetUniformLocation(paperProgram_, "uPaperSize");
+    uScale_ = glGetUniformLocation(paperProgram_, "uScale");
+    uAngle_ = glGetUniformLocation(paperProgram_, "uAngle");
+    uCenter_ = glGetUniformLocation(paperProgram_, "uCenter");
+    uScreen_ = glGetUniformLocation(paperProgram_, "uScreen");
+    uColor_ = glGetUniformLocation(paperProgram_, "uColor");
+
+    iuPaperSize_ = glGetUniformLocation(inkProgram_, "uPaperSize");
+    iuScale_ = glGetUniformLocation(inkProgram_, "uScale");
+    iuAngle_ = glGetUniformLocation(inkProgram_, "uAngle");
+    iuCenter_ = glGetUniformLocation(inkProgram_, "uCenter");
+    iuScreen_ = glGetUniformLocation(inkProgram_, "uScreen");
+    iuColor_ = glGetUniformLocation(inkProgram_, "uColor");
 
     // Unit quad in [0,1]^2, drawn as a triangle strip.
     static const GLfloat vertices[] = {
@@ -134,9 +201,14 @@ bool Renderer::init() {
         0.0f, 1.0f,
         1.0f, 1.0f,
     };
-    glGenBuffers(1, &vbo_);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+    glGenBuffers(1, &paperVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, paperVbo_);
     glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    glGenBuffers(1, &inkVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, inkVbo_);
+    glBufferData(GL_ARRAY_BUFFER, 0, nullptr, GL_STREAM_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
     LOGI("renderer ready");
@@ -144,36 +216,59 @@ bool Renderer::init() {
 }
 
 void Renderer::shutdown() {
-    if (vbo_ != 0) {
-        glDeleteBuffers(1, &vbo_);
-        vbo_ = 0;
+    if (paperVbo_ != 0) {
+        glDeleteBuffers(1, &paperVbo_);
+        paperVbo_ = 0;
     }
-    if (program_ != 0) {
-        glDeleteProgram(program_);
-        program_ = 0;
+    if (inkVbo_ != 0) {
+        glDeleteBuffers(1, &inkVbo_);
+        inkVbo_ = 0;
     }
+    if (paperProgram_ != 0) {
+        glDeleteProgram(paperProgram_);
+        paperProgram_ = 0;
+    }
+    if (inkProgram_ != 0) {
+        glDeleteProgram(inkProgram_);
+        inkProgram_ = 0;
+    }
+    inkCapacity_ = 0;
 }
 
 void Renderer::forget() {
-    program_ = 0;
-    vbo_ = 0;
+    paperProgram_ = 0;
+    inkProgram_ = 0;
+    paperVbo_ = 0;
+    inkVbo_ = 0;
+    inkCapacity_ = 0;
 }
 
 void Renderer::draw(int screenWidth, int screenHeight,
                     float paperWidth, float paperHeight,
-                    float scale, float angle,
-                    float centerX, float centerY) {
-    if (program_ == 0 || screenWidth <= 0 || screenHeight <= 0) {
+                    float scale, float angle, float centerX, float centerY,
+                    const cosmos::Document& document,
+                    const cosmos::Stroke* overlay) {
+    if (paperProgram_ == 0 || inkProgram_ == 0 ||
+        screenWidth <= 0 || screenHeight <= 0) {
         return;
     }
 
     glViewport(0, 0, screenWidth, screenHeight);
-    glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glClearColor(0.07f, 0.07f, 0.09f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    glUseProgram(program_);
+    drawPaper(screenWidth, screenHeight, paperWidth, paperHeight,
+              scale, angle, centerX, centerY);
+    drawInk(document, overlay, screenWidth, screenHeight,
+            paperWidth, paperHeight, scale, angle, centerX, centerY);
+}
+
+void Renderer::drawPaper(int screenWidth, int screenHeight,
+                         float paperWidth, float paperHeight,
+                         float scale, float angle, float centerX, float centerY) {
+    glDisable(GL_BLEND);
+    glUseProgram(paperProgram_);
     glUniform2f(uPaperSize_, paperWidth, paperHeight);
     glUniform1f(uScale_, scale);
     glUniform1f(uAngle_, angle);
@@ -181,12 +276,80 @@ void Renderer::draw(int screenWidth, int screenHeight,
     glUniform2f(uScreen_, static_cast<float>(screenWidth), static_cast<float>(screenHeight));
     glUniform4f(uColor_, 0.985f, 0.982f, 0.972f, 1.0f);
 
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, paperVbo_);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glDisableVertexAttribArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
-
     glUseProgram(0);
+}
+
+void Renderer::drawInk(const cosmos::Document& document,
+                       const cosmos::Stroke* overlay,
+                       int screenWidth, int screenHeight,
+                       float paperWidth, float paperHeight,
+                       float scale, float angle, float centerX, float centerY) {
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    glUseProgram(inkProgram_);
+    glUniform2f(iuPaperSize_, paperWidth, paperHeight);
+    glUniform1f(iuScale_, scale);
+    glUniform1f(iuAngle_, angle);
+    glUniform2f(iuCenter_, centerX, centerY);
+    glUniform2f(iuScreen_, static_cast<float>(screenWidth), static_cast<float>(screenHeight));
+    glBindBuffer(GL_ARRAY_BUFFER, inkVbo_);
+    glEnableVertexAttribArray(0);
+    glEnableVertexAttribArray(1);
+
+    for (const auto& layer : document.layers) {
+        for (const auto& stroke : layer.strokes) {
+            drawStroke(stroke, paperWidth, paperHeight, scale, angle, centerX, centerY);
+        }
+    }
+    if (overlay != nullptr) {
+        drawStroke(*overlay, paperWidth, paperHeight, scale, angle, centerX, centerY);
+    }
+
+    glDisableVertexAttribArray(0);
+    glDisableVertexAttribArray(1);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glUseProgram(0);
+    glDisable(GL_BLEND);
+}
+
+void Renderer::drawStroke(const cosmos::Stroke& stroke,
+                          float paperWidth, float paperHeight,
+                          float scale, float angle, float centerX, float centerY) {
+    (void)paperWidth;
+    (void)paperHeight;
+    (void)scale;
+    (void)angle;
+    (void)centerX;
+    (void)centerY;
+
+    cosmos::buildStrokeMesh(stroke, scratch_);
+    if (scratch_.size() < 4) {
+        return;
+    }
+
+    const size_t bytes = scratch_.size() * sizeof(cosmos::InkVertex);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(bytes),
+                 scratch_.data(), GL_STREAM_DRAW);
+    inkCapacity_ = bytes;
+
+    const GLsizei stride = static_cast<GLsizei>(sizeof(cosmos::InkVertex));
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(0));
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride,
+                          reinterpret_cast<const void*>(sizeof(float) * 2));
+
+    const float a = static_cast<float>((stroke.color >> 24) & 0xFFu) / 255.0f;
+    const float r = static_cast<float>((stroke.color >> 16) & 0xFFu) / 255.0f;
+    const float g = static_cast<float>((stroke.color >> 8) & 0xFFu) / 255.0f;
+    const float b = static_cast<float>(stroke.color & 0xFFu) / 255.0f;
+    glUniform4f(iuColor_, r, g, b, a * stroke.opacity);
+
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, static_cast<GLsizei>(scratch_.size()));
 }

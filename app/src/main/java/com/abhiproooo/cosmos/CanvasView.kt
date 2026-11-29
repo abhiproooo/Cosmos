@@ -11,12 +11,19 @@ import android.view.SurfaceView
  * Thin Android edge for the C++ canvas.
  *
  * Rendering contract: exactly one frame is drawn per invalidation, and only
- * when the native side reports that the camera actually changed. The
+ * when the native side reports that something actually changed. The
  * Choreographer callback never re-posts itself, so an idle canvas is 0 fps.
+ *
+ * Input contract: every historical sample of every move is forwarded, so the
+ * ink engine never loses points between frames.
  */
 class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
 
+    /** Fires when the eyedropper changes the brush colour. */
+    var onColorPicked: ((Int) -> Unit)? = null
+
     private var frameScheduled = false
+    private var currentTool: Tool = Tool.PAN
 
     private val frameCallback = Choreographer.FrameCallback {
         frameScheduled = false
@@ -43,10 +50,34 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         nativeDestroy()
     }
 
-    /** Tells the core whether one finger pans (navigation) or belongs to a tool. */
+    // ------------------------------------------------------------------ commands
+
+    /** Tells the core which tool owns a single finger. */
     fun setTool(tool: Tool) {
-        nativeSetTool(if (tool.isNavigation) 0 else 1)
+        currentTool = tool
+        nativeSetTool(tool.nativeId)
+        requestFrame()
     }
+
+    fun setBrush(width: Float, opacity: Float, color: Int) {
+        nativeSetBrush(width, opacity, color)
+        requestFrame()
+    }
+
+    fun setInsets(top: Int, bottom: Int) {
+        nativeSetInsets(top, bottom)
+        requestFrame()
+    }
+
+    fun undo(): Boolean = nativeUndo().also { if (it) requestFrame() }
+    fun redo(): Boolean = nativeRedo().also { if (it) requestFrame() }
+    fun clear(): Boolean = nativeClear().also { if (it) requestFrame() }
+    fun deleteSelection(): Boolean = nativeDeleteSelection().also { if (it) requestFrame() }
+    fun clearSelection(): Boolean = nativeClearSelection().also { if (it) requestFrame() }
+
+    fun strokeCount(): Int = nativeStrokeCount()
+    fun selectionCount(): Int = nativeSelectionCount()
+    fun brushColor(): Int = nativeBrushColor()
 
     fun fitToScreen() {
         nativeFit()
@@ -60,15 +91,21 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
+    // --------------------------------------------------------------------- input
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         var changed = false
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // Bypass input batching: this is what keeps gestures from
+                // Bypass input batching: this is what keeps strokes from
                 // losing samples.
                 requestUnbufferedDispatch(event)
-                changed = nativeTouch(A_DOWN, 1, event.getX(0), event.getY(0), 0f, 0f)
+                changed = nativeTouch(
+                    A_DOWN, 1,
+                    event.getX(0), event.getY(0), 0f, 0f,
+                    event.getPressure(0),
+                )
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
@@ -78,6 +115,7 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
                     event.getX(0), event.getY(0),
                     if (count > 1) event.getX(1) else 0f,
                     if (count > 1) event.getY(1) else 0f,
+                    event.getPressure(0),
                 )
             }
 
@@ -89,6 +127,7 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
                                 A_MOVE, 1,
                                 event.getHistoricalX(0, h), event.getHistoricalY(0, h),
                                 0f, 0f,
+                                event.getHistoricalPressure(0, h),
                             )
                         ) {
                             changed = true
@@ -101,6 +140,7 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
                         event.getX(0), event.getY(0),
                         if (count > 1) event.getX(1) else 0f,
                         if (count > 1) event.getY(1) else 0f,
+                        event.getPressure(0),
                     )
                 ) {
                     changed = true
@@ -119,14 +159,21 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
                     if (count > 0) event.getY(keep[0]) else 0f,
                     if (count > 1) event.getX(keep[1]) else 0f,
                     if (count > 1) event.getY(keep[1]) else 0f,
+                    event.getPressure(0),
                 )
             }
 
-            MotionEvent.ACTION_UP -> changed = nativeTouch(
-                A_UP, 0, event.getX(0), event.getY(0), 0f, 0f,
-            )
+            MotionEvent.ACTION_UP -> {
+                changed = nativeTouch(
+                    A_UP, 0, event.getX(0), event.getY(0), 0f, 0f, event.getPressure(0),
+                )
+                if (currentTool == Tool.EYEDROPPER) {
+                    val picked = nativeBrushColor()
+                    if (picked != 0) onColorPicked?.invoke(picked)
+                }
+            }
 
-            MotionEvent.ACTION_CANCEL -> changed = nativeTouch(A_CANCEL, 0, 0f, 0f, 0f, 0f)
+            MotionEvent.ACTION_CANCEL -> changed = nativeTouch(A_CANCEL, 0, 0f, 0f, 0f, 0f, 1f)
         }
 
         if (changed) requestFrame()
@@ -139,8 +186,19 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     private external fun nativeTouch(
         action: Int, count: Int,
         x0: Float, y0: Float, x1: Float, y1: Float,
+        pressure: Float,
     ): Boolean
     private external fun nativeSetTool(tool: Int)
+    private external fun nativeSetBrush(width: Float, opacity: Float, color: Int)
+    private external fun nativeSetInsets(top: Int, bottom: Int)
+    private external fun nativeUndo(): Boolean
+    private external fun nativeRedo(): Boolean
+    private external fun nativeClear(): Boolean
+    private external fun nativeDeleteSelection(): Boolean
+    private external fun nativeClearSelection(): Boolean
+    private external fun nativeStrokeCount(): Int
+    private external fun nativeSelectionCount(): Int
+    private external fun nativeBrushColor(): Int
     private external fun nativeFit()
     private external fun nativeDraw()
 

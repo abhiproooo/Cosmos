@@ -1,0 +1,85 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+namespace cosmos {
+
+/**
+ * A single sample on a stroke, in paper space.
+ *
+ * `id` is stable for the life of the document: editing a stroke may add or
+ * remove points, but existing points never change id and deleted ids are never
+ * reused. Bone weights (V2) and plugin references bind to these ids.
+ */
+struct Point {
+    float x = 0.0f;
+    float y = 0.0f;
+    float pressure = 1.0f;
+    uint32_t id = 0;
+};
+
+/** A stroke is points, never pixels. The mesh is rebuilt deterministically. */
+struct Stroke {
+    uint32_t id = 0;
+    uint32_t brush = 1;
+    uint32_t color = 0xFF101014u;  // ARGB
+    float width = 8.0f;            // paper pixels
+    float opacity = 1.0f;
+    std::vector<Point> points;
+};
+
+struct Layer {
+    uint32_t id = 0;
+    std::vector<Stroke> strokes;
+};
+
+/** Immutable copy used by the undo stack. */
+struct Snapshot {
+    std::vector<Layer> layers;
+    int activeLayer = 0;
+};
+
+/**
+ * The vector document.
+ *
+ * Phase 2 has a single layer; Phase 3 turns `layers` into the real layer stack
+ * without changing the stroke representation.
+ */
+class Document {
+public:
+    Document();
+
+    Layer& activeLayer();
+    const Layer& activeLayer() const;
+
+    /** Monotonic id source. Never reused. */
+    uint32_t newId() { return ++lastId_; }
+
+    /** Call before a mutation so it can be undone as one step. */
+    void beginEdit();
+
+    bool undo();
+    bool redo();
+    bool canUndo() const { return !undo_.empty(); }
+    bool canRedo() const { return !redo_.empty(); }
+
+    void clearAll();
+
+    std::vector<Layer> layers;
+    int activeLayerIndex = 0;
+    float width = 1080.0f;
+    float height = 1920.0f;
+
+private:
+    Snapshot capture() const;
+    void restore(const Snapshot& snapshot);
+
+    static constexpr int kMaxUndo = 64;
+
+    std::vector<Snapshot> undo_;
+    std::vector<Snapshot> redo_;
+    uint32_t lastId_ = 0;
+};
+
+}  // namespace cosmos

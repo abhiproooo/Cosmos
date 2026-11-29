@@ -21,8 +21,37 @@ class MainActivity : Activity() {
 
         canvasView = CanvasView(this)
         chrome = EditorChrome(this)
-        chrome.onToolChanged = { tool -> canvasView.setTool(tool) }
-        chrome.onFitRequested = { canvasView.fitToScreen() }
+
+        chrome.onToolChanged = { tool ->
+            canvasView.setTool(tool)
+            syncState()
+        }
+        chrome.onBrushChanged = { width, opacity, color ->
+            canvasView.setBrush(width, opacity, color)
+        }
+        chrome.onUndo = {
+            canvasView.undo()
+            syncState()
+        }
+        chrome.onRedo = {
+            canvasView.redo()
+            syncState()
+        }
+        chrome.onFit = { canvasView.fitToScreen() }
+        chrome.onClear = {
+            canvasView.clear()
+            syncState()
+        }
+        chrome.onDeleteSelection = {
+            canvasView.deleteSelection()
+            syncState()
+        }
+        chrome.onDeselect = {
+            canvasView.clearSelection()
+            syncState()
+        }
+        chrome.onInsetsChanged = { top, bottom -> canvasView.setInsets(top, bottom) }
+        canvasView.onColorPicked = { color -> chrome.setColor(color) }
 
         val root = FrameLayout(this)
         root.addView(
@@ -42,6 +71,13 @@ class MainActivity : Activity() {
         setContentView(root)
 
         canvasView.setTool(chrome.activeTool)
+        canvasView.setBrush(chrome.brushWidth, chrome.brushOpacity, chrome.brushColor)
+        syncState()
+    }
+
+    private fun syncState() {
+        chrome.setStrokeCount(canvasView.strokeCount())
+        chrome.setSelectionCount(canvasView.selectionCount())
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

@@ -468,6 +468,11 @@ A release candidate ships only when:
 | D5 | 1 | **Dirty-rect compositing deferred to Phase 3.** Phase 1 redraws one quad per invalidation. | There is no layered content yet, so the only dirty rect is the whole screen. Scissor/dirty-rect work starts when layers exist, where it actually saves work. | Yes — the renderer already takes an explicit screen rect; adding a scissor is local. |
 | D6 | 1b | **Editor chrome is a retained Kotlin `View` drawn with `android.graphics.Canvas`** (which *is* Skia, via the platform). | Building text/icons/hit-testing in raw GLES this early would cost many blind CI rounds. Android's Canvas is Skia, so this is still "retained custom widgets, Skia-drawn" — just the platform's Skia instead of a vendored one. | Yes — the chrome is one file; the core never sees it. |
 | D7 | 1b | **Camera gained rotation.** Two fingers = drag + pinch + rotate, anchored to the paper point under the finger midpoint, with 5° snapping to 0/90/180/270. | Matches the user's gesture model and keeps the paper under the fingers. | No — rotation is a camera property, not a document edit. |
+| D8 | 2 | **Own ribbon mesh builder instead of `google/ink`.** `stroke_mesh.cpp` turns a polyline + pressure into a triangle strip; the fragment shader anti-aliases the edge. | `google/ink` is a raster stroke modeler: it exists to paint pixels. V1 stores strokes as vectors and must be able to re-mesh them for deformation, erasing and MCP edits, so a raster modeler is the wrong shape. One dependency avoided. | Yes — `google/ink` can back a raster brush later, behind the same `Stroke` type. |
+| D9 | 2 | **Bones/rigging removed from the roadmap entirely.** V1 is drawing + frame-by-frame + MCP + plugins. | The user's target look (hand-drawn line art) is drawn, not rigged. Rigging was consuming planning time and buying nothing for that look. | Yes — the reserved `parentId` and switch-track slots keep the door open. |
+| D10 | 2 | **AI drawing is not a core feature.** Image generation, inbetween propagation and lipsync alignment are plugins on the tool bus. | Keeps the core small, fast, offline, and licence-clean. The core never depends on a model. | Yes — a plugin can be promoted into the core later. |
+| D11 | 2 | **One tool bus for core, plugins and MCP.** A plugin is a process speaking JSON-RPC over loopback, described by `manifest.json`. | Native `dlopen` ABIs break on every toolchain bump and cannot be written in other languages. A process boundary is stable, sandboxable, and language-agnostic. | Yes — an in-process fast path can be added for first-party plugins. |
+| D12 | 2 | **Chrome rebuilt as top bar + brush sliders + tool row + ibis-style palette popup.** | Phase 1b's single drawer had nowhere to put size/opacity, undo/redo, or the growing tool set. The new shell is the one the rest of V1 fills in. | Yes — it is one Kotlin file the core never sees. |
 
 
 ---
@@ -483,3 +488,163 @@ A release candidate ships only when:
   - Enable GitHub secret scanning + push protection on the repo.
   - If a token is ever exposed, revoke and rotate it immediately.
 - **CI:** GitHub Actions builds `assembleDebug` + native libs and uploads the APK artifact; a `license-check` job fails the build on any GPL/LGPL dependency.
+
+---
+
+## 18. V1 document model (locked)
+
+### 18.1 The invariant that everything else depends on
+
+```
+INVARIANT: stroke.id and point.id are stable for the life of the document.
+           Editing a stroke may add or remove points, but existing points never
+           change id. Deleted ids are never reused.
+```
+
+Plugins reference strokes by id, lipsync tracks reference mouth assets by id, and any future rig binds weights to point ids. Re-indexing on edit silently breaks all of them.
+
+### 18.2 Core types (Phase 2, C++)
+
+```cpp
+struct Point  { float x, y, pressure; uint32_t id; };
+struct Stroke { uint32_t id, brush, color; float width, opacity; std::vector<Point> points; };
+struct Layer  { uint32_t id; std::vector<Stroke> strokes; /* parentId reserved */ };
+struct Document {
+  std::vector<Layer> layers;
+  int activeLayerIndex;
+  float width, height;
+  // undo: 64 snapshots of layers, mesh cache is never stored
+};
+```
+
+The mesh is a **derived** value: `buildStrokeMesh()` is deterministic, so it is rebuilt, never persisted and never migrated.
+
+### 18.3 Forward-compatible slots (reserved, unused in V1)
+
+| Slot | Unused in V1 | Enables later |
+|---|---|---|
+| `Layer::parentId` | always 0 | part hierarchy (puppet) |
+| Timeline switch/step track | no tracks | mouth chart, blink swaps |
+| `Stroke::brush` | brush preset id | per-stroke plugin metadata |
+
+### 18.4 Frames, holds, shots
+
+```
+Project → Shot[] → Frame[] → Cel[layerId]
+Cel = Stroke[] | ImageRef
+Frame.hold = N   // exposure: this drawing is shown for N ticks
+```
+
+Layers are global to a shot; cels are per frame. A shot carries a camera track (Phase 8). A hold is an exposure, not a duplicate — duplicating frames for holds is forbidden.
+
+### 18.5 Shot spec + asset registry (the "no guessing" contract)
+
+An agent never describes a shot in prose alone. Every shot names its assets by id:
+
+```json
+{
+  "shot": "s02_phone_insert",
+  "assets": { "character": "kali", "prop": "phone_v2", "style": "kali_look" },
+  "camera": { "move": "push_in", "from": 1.0, "to": 1.12 },
+  "frames": 24, "fps": 12,
+  "continuity": { "hand": "right", "screen": "chat_open", "time": "night" },
+  "dialogue": null
+}
+```
+
+The registry is the user's turnaround / props folder, indexed by id with crop, angle tags and a style frame. The generation plugin assembles the conditioning bundle from those ids; it never invents a design.
+
+### 18.6 Lipsync
+
+- Mouth chart: 8 vector shapes — `rest, MBP, AA, E, O, U, FV, L`.
+- Track: **step interpolation only** (a tweened mouth melts).
+- Timing: forced alignment → phoneme timeline → quantised to frames (≈2 frames per syllable at 12 fps).
+- Propagation plugins must **exclude** the mouth layer; it is composited after propagation.
+
+### 18.7 Tool bus
+
+```
+core tools ─┐
+plugins    ─┼─► JSON-RPC 2.0 over 127.0.0.1 ─► MCP server (Phase 6)
+MCP client ─┘
+```
+
+A plugin = folder with `manifest.json` + an executable. It may add tools, menu entries and timeline tracks. First-party plugins (`gen.frames`, `propagate`, `lipsync`) live in the same repo, in separate folders.
+
+---
+
+## 19. UI specification
+
+### 19.1 Tokens
+
+| Token | Value |
+|---|---|
+| Surface | `#141416` |
+| Elevated | `#1E1E23` |
+| Elevated high (popup) | `#2A2A31` |
+| Accent (active tool, selected frame, primary action) | `#F5325B` |
+| Selection (layer) | `#7C5CFF` |
+| Audio bar / waveform | `#2E7D5B` / `#4ADE80` |
+| Text / dim | `#F2F2F4` / `#8A8A93` |
+| Icon / dim | `#C9CBD3` / `#6E7078` |
+| Divider | `#22FFFFFF` |
+| Radius | 14 dp panels, 10 dp pills |
+| Touch target | ≥ 48 dp |
+
+### 19.2 Regions (portrait)
+
+```
+┌──────────────────────────────────────────────┐
+│ ↶  ↷   Cosmos / Untitled · 1080×1920   ⛶  ⋮  │ 56 dp
+├──────────────────────────────────────────────┤
+│                  CANVAS                      │
+├──────────────────────────────────────────────┤
+│ Size     ─────────●──────   12    [■]        │ 62 dp  (brush tools)
+│ Opacity  ──────────────●─  100%              │
+├──────────────────────────────────────────────┤
+│  Move Pencil Brush Marker Eraser Lasso Fill ⋯│ 72 dp
+└──────────────────────────────────────────────┘
+```
+
+When a lasso selection exists, the 62 dp panel swaps to `N selected · [Delete] [Done]`.
+
+### 19.3 Interactions
+
+1. **Tool slot** → selects immediately; selecting an ink tool loads its default width.
+2. **⋯ / More** → ibis-style popup: 2-column icon+label grid, tail pointing at the slot, colour swatches at the bottom; tap outside closes.
+3. **Sliders** → drag anywhere on the track row; values apply live to the stroke preview.
+4. **Two fingers** anywhere on the canvas → camera, even with a tool selected; the in-progress stroke is discarded.
+5. **Disabled actions** grey out rather than disappear.
+
+### 19.4 Phase mapping
+
+| Phase | UI delivered |
+|---|---|
+| 2 | Top bar, brush sliders, 7-slot tool row, palette popup, undo/redo, selection panel |
+| 3 | Layer panel, image import, fill/shape/text tools |
+| 4 | Timeline matrix — frame pills, layer rows, holds |
+| 5 | Playback strip, audio waveform tracks, onion ghosts |
+| 6 | Plugin manager sheet (minimal) |
+| 8 | Camera gizmo, export sheet |
+| 9 | Motion, haptics, empty states |
+
+---
+
+## 20. Production budget (what "fast" means)
+
+1 minute at 24 fps = 1,440 frames, drawn **on twos** = 720 drawings.
+
+| Tier | New drawings / min | Wall clock / min | Look |
+|---|---|---|---|
+| Full animation | 720 | 3–4 h | hand-drawn, highest |
+| Limited + pose library | ~200 | 10–20 min | TV anime |
+| Pose-swap | ~30 | 2–5 min | motion comic |
+| Draft preview (any tier) | — | ≤ 30 s | low-res check |
+| Final render of existing art | — | ≤ 30 s | 1080p |
+
+Rules:
+
+- The tier is chosen **per shot**, not per project. A film is normally 80% limited + 20% full.
+- Generation plugins draw **key poses only**; inbetweens come from propagation. A plugin that redraws every frame is out of budget and out of spec.
+- Camera moves replace redrawing: a 2 s push-in is one drawing + two keys, not 24 drawings.
+
