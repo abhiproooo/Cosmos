@@ -970,7 +970,7 @@ class EditorChrome @JvmOverloads constructor(
             if (entry.value.contains(x, y)) {
                 press = Press.PALETTE_TOOL
                 pressedIndex = index
-                return@forEach
+                return@forEachIndexed
             }
         }
         return true
@@ -998,14 +998,14 @@ class EditorChrome @JvmOverloads constructor(
             if (entry.second.contains(x, y)) {
                 press = Press.LIBRARY_CATEGORY
                 pressedIndex = index
-                return@forEach
+                return@forEachIndexed
             }
         }
         libPresetRects.forEachIndexed { index, rect ->
             if (rect.contains(x, y)) {
                 press = Press.LIBRARY_PRESET
                 pressedIndex = index
-                return@forEach
+                return@forEachIndexed
             }
         }
         toggleRects.forEach { (name, rect) ->
