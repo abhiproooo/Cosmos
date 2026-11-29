@@ -365,7 +365,7 @@ class EditorChrome @JvmOverloads constructor(
             )
         }
 
-        val toggleNames = listOf("Smooth", "Snap", "Taper", "Fill")
+        val toggleNames = listOf("Smooth", "Snap", "Point ends", "Fill")
         toggleRects.clear()
         val toggleW = (libraryRect.width() - Theme.dp(20f)) / toggleNames.size
         toggleNames.forEachIndexed { index, name ->
@@ -402,6 +402,13 @@ class EditorChrome @JvmOverloads constructor(
         tuning = block(tuning)
         invalidate()
         onTuningChanged?.invoke(tuning)
+    }
+
+    /** A toggle applies immediately and closes the sheet so you can draw. */
+    private fun toggleAndClose(block: (BrushTuning) -> BrushTuning) {
+        updateTuning(block)
+        brushLibraryOpen = false
+        invalidate()
     }
 
     private val panelVisible: Boolean
@@ -641,7 +648,7 @@ class EditorChrome @JvmOverloads constructor(
             val on = when (name) {
                 "Smooth" -> tuning.simplify
                 "Snap" -> tuning.snap
-                "Taper" -> tuning.taperStart || tuning.taperEnd
+                "Point ends" -> tuning.taperStart || tuning.taperEnd
                 "Fill" -> tuning.fill
                 else -> false
             }
@@ -823,16 +830,16 @@ class EditorChrome @JvmOverloads constructor(
                             invalidate()
                         }
                     }
-                    Press.TOGGLE_SMOOTH -> updateTuning { it.copy(simplify = !it.simplify) }
-                    Press.TOGGLE_SNAP -> updateTuning { it.copy(snap = !it.snap) }
-                    Press.TOGGLE_TAPER -> updateTuning {
+                    Press.TOGGLE_SMOOTH -> toggleAndClose { it.copy(simplify = !it.simplify) }
+                    Press.TOGGLE_SNAP -> toggleAndClose { it.copy(snap = !it.snap) }
+                    Press.TOGGLE_TAPER -> toggleAndClose {
                         if (it.taperStart || it.taperEnd) {
                             it.copy(taperStart = false, taperEnd = false, taperAmount = 0f)
                         } else {
                             it.copy(taperStart = true, taperEnd = true, taperAmount = 1f)
                         }
                     }
-                    Press.TOGGLE_FILL -> updateTuning { it.copy(fill = !it.fill) }
+                    Press.TOGGLE_FILL -> toggleAndClose { it.copy(fill = !it.fill) }
                     Press.LIBRARY_PRESET -> applyPresetAt(pressedIndex)
                     Press.LIBRARY_CLOSE -> {
                         brushLibraryOpen = false
@@ -919,7 +926,7 @@ class EditorChrome @JvmOverloads constructor(
                 press = when (name) {
                     "Smooth" -> Press.TOGGLE_SMOOTH
                     "Snap" -> Press.TOGGLE_SNAP
-                    "Taper" -> Press.TOGGLE_TAPER
+                    "Point ends" -> Press.TOGGLE_TAPER
                     "Fill" -> Press.TOGGLE_FILL
                     else -> Press.NONE
                 }

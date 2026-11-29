@@ -832,6 +832,7 @@ void CanvasView::beginPen(float px, float py) {
     point.pressure = 1.0f;
     point.id = document_.newId();
     pendingPath_.push_back(point);
+    pendingRedo_.clear();
     penStartX_ = px;
     penStartY_ = py;
     penDragging_ = true;
@@ -883,6 +884,7 @@ void CanvasView::commitPen(bool closed) {
     document_.beginEdit();
     document_.activeLayer().strokes.push_back(stroke);
     pendingPath_.clear();
+    pendingRedo_.clear();
     overlayKind_ = kOverlayNone;
     buildOverlay();
 }
@@ -900,6 +902,7 @@ bool CanvasView::discardPath() {
         return false;
     }
     pendingPath_.clear();
+    pendingRedo_.clear();
     overlayKind_ = kOverlayNone;
     buildOverlay();
     return true;
@@ -1109,6 +1112,18 @@ void CanvasView::commitShape() {
 // -------------------------------------------------------------------- commands
 
 bool CanvasView::undo() {
+    // Like Moho's Add Point tool, each placed anchor is its own undo step.
+    // An unfinished pen path is not in the document yet, so undo pops one
+    // anchor instead of deleting the whole drawing.
+    if (!pendingPath_.empty()) {
+        pendingRedo_.push_back(pendingPath_.back());
+        pendingPath_.pop_back();
+        if (pendingPath_.empty()) {
+            overlayKind_ = kOverlayNone;
+        }
+        buildOverlay();
+        return true;
+    }
     selection_.clear();
     overlayKind_ = kOverlayNone;
     buildOverlay();
@@ -1116,6 +1131,13 @@ bool CanvasView::undo() {
 }
 
 bool CanvasView::redo() {
+    if (!pendingRedo_.empty()) {
+        pendingPath_.push_back(pendingRedo_.back());
+        pendingRedo_.pop_back();
+        overlayKind_ = kOverlayPen;
+        buildOverlay();
+        return true;
+    }
     selection_.clear();
     overlayKind_ = kOverlayNone;
     buildOverlay();

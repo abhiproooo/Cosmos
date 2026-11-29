@@ -703,7 +703,7 @@ The scripts in `/mnt/sdcard/lua scripts moho` were read for **behaviour and math
 | `ae_transform_points` | Move/scale/rotate selected points; weld key; shift constrains; alt disables weld or scales about centre; shift+scale squashes. | 4 (Edit tool upgrade) |
 | `ae_curvature` | Drag sideways to change curvature through selected points; alt keeps peaked points. | 4 |
 | `ANM_ROUND_CORNERS` | Round corners by setting curvature and mirroring handles; handles that collapse fall back toward the neighbouring point. | 4 |
-| `ss_lm_add_point` | Tap to add a point; weld key; alt disables weld; ctrl reverses sharp corners. | 4 |
+| `ss_lm_add_point` | Tap to add a point; weld key; alt disables weld; ctrl reverses sharp corners. Each added point is its **own undo step** (`PrepUndo` on mouse down); a key during click-to-add undoes only the last point (`OnKeyDown`). | 2c / 4 |
 | `LM_Eraser` | Erase **parts of a selected shape** (cut the path), not just delete whole strokes. | 3 |
 | `MR_CurveTool` | Auto-weld radius 144 px; explicit peaked corners; weld into the middle of an existing curve (splits it). | 2c / 4 |
 | `LF_Pencil` | Stabilizer modes, 3 px screen threshold, pressure-to-width, smoothing, simplification, auto-weld, per-end taper. | 2c |

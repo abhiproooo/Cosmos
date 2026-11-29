@@ -199,6 +199,7 @@ private:
 
     // Pen tool: taps add anchors, drag from an anchor pulls Bezier handles.
     std::vector<cosmos::Point> pendingPath_;
+    std::vector<cosmos::Point> pendingRedo_;
     float penStartX_ = 0.0f;
     float penStartY_ = 0.0f;
     bool penDragging_ = false;
