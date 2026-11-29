@@ -23,6 +23,9 @@ enum class ToolKind {
     /** One finger rubber-bands a vector shape. */
     SHAPE,
 
+    /** One finger fills a closed shape. */
+    FILL,
+
     /** Present in the palette, arrives in a later phase. */
     LATER,
 }
@@ -43,7 +46,7 @@ enum class Tool(
     MARKER("Marker", 3, ToolKind.INK, 26f),
     ERASER("Eraser", 4, ToolKind.ERASE, 18f),
     LASSO("Lasso", 5, ToolKind.SELECT),
-    FILL("Fill", 6, ToolKind.LATER),
+    FILL("Fill", 6, ToolKind.FILL),
     TEXT("Text", 7, ToolKind.LATER),
     SHAPE("Shape", 8, ToolKind.LATER),
     EYEDROPPER("Eyedropper", 9, ToolKind.PICK),

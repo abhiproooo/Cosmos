@@ -43,6 +43,7 @@ V1 must not foreclose V2, but it must not build any of it either. The only reser
 | **L8** | **UI targets**: ibis-style floating tool palette + FlipaClip-style timeline. Dark surfaces, one accent (`#F5325B`). |
 | **L9** | **Production budget**: draft preview of 1 min ≤ 30 s; final 1080p of 1 min ≤ 15 min; export of existing art ≤ 30 s. |
 | **L10** | **Vectors all the way down.** Strokes are anchors with stable ids (freehand samples are anchors without handles). The Bezier densifier + ribbon mesh is the only route to geometry; no raster buffer exists in the document. |
+| **L11** | **Moho-style workspace is the UI target.** Top tool bar, centre canvas, right Layers panel, bottom timeline. The earlier ibis floating palette is retained as the "Tools" popup only. |
 
 ## Stack
 
@@ -82,6 +83,7 @@ Legend: ✅ done · 🚧 in progress · ⏸ awaiting approval · ⬜ not started
 | 2 | **Vector ink + real chrome** | `Document`/`Stroke`/`Point`, ribbon mesh, pressure, undo/redo, stroke eraser, lasso select+delete, eyedropper, top bar, size/opacity sliders, 7-slot tool row, ibis palette popup | ⏸ | Draw a 5 s scribble: line follows the pen, tapers with pressure, no gaps; Undo/Redo step through strokes; Eraser removes whole strokes; Lasso selects and deletes; sliders change width/opacity live |
 | 2b | **True vector tools + brush library** | anchor/handle `Point`, cubic Bezier densifier, Pen, Edit (node), Rectangle/Ellipse/Line, 15 brush presets with 7 categories, ibis-style floating tool palette + brush sheet | ⏸ | Pen: tap anchors, drag handles, tap first anchor closes, Finish ends open path; Edit: drag anchors/handles; shapes are editable anchors; Brush sheet: pick Dip Pen, thickness/opacity apply live |
 | 2c | **Brush feel + closed shapes** | stabilizer (steady hand), linear pressure→width, smooth+simplify on release, per-end taper off by default, auto-close ends, solid fill, tuning sliders/toggles in brush sheet | ⏸ | Draw slowly then fast: line is smooth, not shaky; changing Steady visibly changes lag; Pressure changes thickness with stylus; closed loop fills solid; undo removes close/fill |
+| 2d | **Fill tool + Moho workspace** | working bucket Fill tool (tap a closed shape to toggle fill); title strip + tool bar on top, canvas centre, Layers panel right, tool settings above timeline, timeline strip bottom; insets now cover all four sides | 🚧 | Tap Fill in the tool bar, tap inside a closed shape → it fills; tap again → unfill; paper fits between the panels without hiding under them |
 | 3 | Layers | add/rename/hide/lock/opacity/merge/delete, layer panel, image import, dirty-rect cache | ⬜ | 8 layers, hide one → instant, only that layer recomposites |
 | 4 | Frames & timeline | add/duplicate/delete/hold/select/reorder, filmstrip matrix, FPS | ⬜ | 100-frame doc; tap a frame → canvas switches; drag reorders |
 | 5 | Onion skin + playback + audio | prev/next onion, tint, opacity, loop playback, scrub, audio import + waveform | ⬜ | Play at 12 fps; 120 frames in 10 s, no skipped frame; waveform matches audio |

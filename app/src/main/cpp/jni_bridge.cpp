@@ -78,8 +78,10 @@ Java_com_abhiproooo_cosmos_CanvasView_nativeSetTuning(
 
 JNIEXPORT void JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeSetInsets(JNIEnv* /*env*/, jobject /*thiz*/,
-                                                      jint top, jint bottom) {
-    gCanvas.setInsets(static_cast<int>(top), static_cast<int>(bottom));
+                                                      jint left, jint top,
+                                                      jint right, jint bottom) {
+    gCanvas.setInsets(static_cast<int>(left), static_cast<int>(top),
+                      static_cast<int>(right), static_cast<int>(bottom));
 }
 
 JNIEXPORT jboolean JNICALL

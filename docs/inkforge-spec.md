@@ -476,6 +476,8 @@ A release candidate ships only when:
 | D13 | 2 | **A failed shader pass degrades the picture; it never blanks the surface.** | The Phase 2 paper shader failed to compile on device, `init()` returned false, and `draw()` skipped the clear, producing an apparently dead canvas even though input worked. The renderer now clears a page-coloured field when the paper pass is missing, skips only the failed pass, and publishes `GL error N` to the chrome. | Yes — restore the all-or-nothing check once shader validation runs in CI on every device. |
 | D14 | 2c | **Freehand input is stabilized, smoothed and simplified before it becomes vector art.** | Moho's reference freehand tools never store raw finger noise: they steady the pointer in screen space, append only every ~3 screen px, then smooth and simplify once on release. Our raw sampling produced shaky lines with hundreds of anchors. The parameters are exposed so the user can dial any of it back. | Yes — every setting is a slider/toggle. |
 | D15 | 2c | **A closed stroke can be filled with a solid colour; taper is opt-in.** | Closed shapes are the foundation for masks, point-key deformation and later AI shape editing. Forced taper made every stroke look needle-ended. Moho's taper defaults off, so ours does too. | Yes — `Stroke::filled` and the taper flags are per-stroke. |
+| D16 | 2d | **UI target changed from ibis/FlipaClip to the Moho workspace.** | The user chose the full Moho layout: title + tool bar on top, canvas in the middle, Layers panel on the right, tool settings above the timeline, timeline at the bottom. Panels that have no feature yet are placeholders. The ibis-style card survives only as the "Tools" popup. | Yes — it is one Kotlin view; native insets are now four-sided. |
+| D17 | 2d | **Third-party Moho scripts are reference only and stay outside the repo.** | `mohoscripts.com` distributes scripts under GPL-3.0-or-later, which cannot enter a permissive-only codebase. Relevant scripts were saved under `/mnt/sdcard/lua scripts moho/from_mohoscripts/` for behaviour reading; no code was copied into Cosmos. | Yes — delete that folder without affecting the app. |
 
 
 ---
@@ -657,6 +659,29 @@ When a lasso selection exists, the 62 dp panel swaps to `N selected · [Delete] 
 | 6 | Plugin manager sheet (minimal) |
 | 8 | Camera gizmo, export sheet |
 | 9 | Motion, haptics, empty states |
+
+### 19.5 Moho workspace (current target, Phase 2d)
+
+```
+┌──────────────────────────────────────────────┬────────────┐
+│ Cosmos · Vector · N paths        ↶ ↷ ⛶      │            │ 28 dp  title
+├──────────────────────────────────────────────┤            │ 48 dp  tools
+│ ⇄  ✎  ▉  🖌  ▬  ◯  ⌗  ▧  ▭  ◯  ╱  ⌷  ⋯      │  Layers    │
+├──────────────────────────────────────────────┤  ▸ Layer 1 │
+│                                              │  Opacity   │
+│                  CANVAS                       │  [Brush]   │
+│                                              │            │
+├──────────────────────────────────────────────┤            │ 62 dp  settings
+│ Size  ─────●──────   Opacity ────────●─       │            │
+├──────────────────────────────────────────────┴────────────┤
+│ ▶  Frame 1 / 1    12 fps   ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢      │ 96 dp  timeline
+└───────────────────────────────────────────────────────────┘
+```
+
+- The paper is fitted into the **canvas rectangle only**; native insets are `(left, top, right, bottom)`.
+- Layers and timeline are visual placeholders until Phases 3–5; tapping the timeline explains that.
+- The tool bar holds 12 tools + **⋯**, which opens the retained floating tool card.
+- Brush library, its tuning toggles and the size/opacity sliders keep working from the right panel and settings strip.
 
 ---
 

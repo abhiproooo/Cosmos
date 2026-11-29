@@ -66,7 +66,9 @@ class MainActivity : Activity() {
             }
             syncState()
         }
-        chrome.onInsetsChanged = { top, bottom -> canvasView.setInsets(top, bottom) }
+        chrome.onInsetsChanged = { left, top, right, bottom ->
+            canvasView.setInsets(left, top, right, bottom)
+        }
         canvasView.onColorPicked = { color -> chrome.setColor(color) }
         canvasView.onStatus = { code -> chrome.setGlStatus(code) }
         canvasView.onStrokesChanged = { syncState() }

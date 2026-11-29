@@ -181,12 +181,17 @@ void CanvasView::setTuning(float stabilizer, float pressureAmount, bool simplify
     fillEnabled_ = fill;
 }
 
-void CanvasView::setInsets(int top, int bottom) {
-    if (top == insetTop_ && bottom == insetBottom_) {
+void CanvasView::setInsets(int left, int top, int right, int bottom) {
+    if (left == insetLeft_ && top == insetTop_ &&
+        right == insetRight_ && bottom == insetBottom_) {
         return;
     }
+    const int previousLeft = insetLeft_;
+    const int previousRight = insetRight_;
     const int previousBottom = insetBottom_;
+    insetLeft_ = left;
     insetTop_ = top;
+    insetRight_ = right;
     insetBottom_ = bottom;
     if (!ready_ || width_ <= 0 || height_ <= 0) {
         return;
@@ -195,8 +200,9 @@ void CanvasView::setInsets(int top, int bottom) {
         fitToScreen();
         return;
     }
-    // A panel opening or closing must not reset the user's zoom. Shift the
-    // centre by half the change so the visible area stays put.
+    // Panels opening must not reset the user's zoom. Shift the centre by half
+    // the change so the visible canvas area stays put.
+    camera_.centerX += static_cast<float>((left - right) - (previousLeft - previousRight)) * 0.5f;
     camera_.centerY += static_cast<float>(bottom - previousBottom) * 0.5f;
     clampCamera();
 }
@@ -381,13 +387,15 @@ void CanvasView::fitToScreen() {
     if (width_ <= 0 || height_ <= 0) {
         return;
     }
+    const float availableWidth =
+        std::max(1.0f, static_cast<float>(width_ - insetLeft_ - insetRight_));
     const float availableHeight =
         std::max(1.0f, static_cast<float>(height_ - insetTop_ - insetBottom_));
-    const float scaleX = static_cast<float>(width_) / document_.width;
+    const float scaleX = availableWidth / document_.width;
     const float scaleY = availableHeight / document_.height;
     camera_.scale = std::min(scaleX, scaleY) * 0.92f;
     camera_.angle = 0.0f;
-    camera_.centerX = static_cast<float>(width_) * 0.5f;
+    camera_.centerX = static_cast<float>(insetLeft_) + availableWidth * 0.5f;
     camera_.centerY = static_cast<float>(insetTop_) + availableHeight * 0.5f;
     fitted_ = true;
 }
@@ -479,6 +487,10 @@ bool CanvasView::beginToolGesture(float sx, float sy, float pressure) {
             toolGesture_ = false;
             return false;
         }
+
+        case kToolFill:
+            toolGesture_ = false;
+            return fillAt(px, py);
 
         case kToolPen:
             toolGesture_ = true;
@@ -814,6 +826,23 @@ uint32_t CanvasView::sampleColour(float px, float py) const {
         }
     }
     return best;
+}
+
+bool CanvasView::fillAt(float px, float py) {
+    // Topmost closed shape wins, like a bucket fill on a stack of cut-outs.
+    auto& strokes = document_.activeLayer().strokes;
+    for (size_t i = strokes.size(); i > 0; --i) {
+        cosmos::Stroke& stroke = strokes[i - 1];
+        if (!stroke.closed || stroke.points.size() < 3) {
+            continue;
+        }
+        if (pointInPolygon(px, py, stroke.points)) {
+            document_.beginEdit();
+            stroke.filled = !stroke.filled;
+            return true;
+        }
+    }
+    return false;
 }
 
 // ------------------------------------------------------------ vector paths

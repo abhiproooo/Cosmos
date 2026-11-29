@@ -89,8 +89,8 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     /** Ends an open pen path as an editable vector stroke. */
     fun finishPath(): Boolean = nativeFinishPath().also { if (it) requestFrame() }
 
-    fun setInsets(top: Int, bottom: Int) {
-        nativeSetInsets(top, bottom)
+    fun setInsets(left: Int, top: Int, right: Int, bottom: Int) {
+        nativeSetInsets(left, top, right, bottom)
         requestFrame()
     }
 
@@ -235,7 +235,7 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         snap: Boolean, snapRadiusPx: Float,
         taperStart: Boolean, taperEnd: Boolean, taperAmount: Float, fill: Boolean,
     )
-    private external fun nativeSetInsets(top: Int, bottom: Int)
+    private external fun nativeSetInsets(left: Int, top: Int, right: Int, bottom: Int)
     private external fun nativeUndo(): Boolean
     private external fun nativeRedo(): Boolean
     private external fun nativeClear(): Boolean

@@ -63,7 +63,7 @@ public:
                    bool taperStart, bool taperEnd, float taperAmount,
                    bool fill);
 
-    void setInsets(int top, int bottom);
+    void setInsets(int left, int top, int right, int bottom);
 
     /** Ends an open pen path (still vector; becomes an editable stroke). */
     bool finishPath();
@@ -121,6 +121,7 @@ private:
     void updateLassoSelection();
     void buildOverlay();
     uint32_t sampleColour(float px, float py) const;
+    bool fillAt(float px, float py);
 
     // True vector tools.
     void beginPen(float px, float py);
@@ -141,7 +142,9 @@ private:
     Camera camera_;
     int width_ = 0;
     int height_ = 0;
+    int insetLeft_ = 0;
     int insetTop_ = 0;
+    int insetRight_ = 0;
     int insetBottom_ = 0;
     bool ready_ = false;
     bool fitted_ = false;
