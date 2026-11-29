@@ -78,7 +78,7 @@ Legend: ✅ done · 🚧 in progress · ⏸ awaiting approval · ⬜ not started
 | 0 | Skeleton & CI | Gradle + NDK + JNI + CI | ✅ PASS | APK builds in CI; `libcosmos.so` loads |
 | 1 | Canvas | SurfaceView → EGL → GLES 3.0, 2-finger drag/pinch/rotate | ✅ PASS | Paper on dark desk; 2 fingers drag/pinch/rotate; idle = 0 fps |
 | 1b | Editor shell | FlipaClip-style top bar + collapsible drawer | ✅ PASS | Drawer slides; tool gating works; ⌗ re-fits |
-| 2 | **Vector ink + real chrome** | `Document`/`Stroke`/`Point`, ribbon mesh, pressure, undo/redo, stroke eraser, lasso select+delete, eyedropper, top bar, size/opacity sliders, 7-slot tool row, ibis palette popup | 🚧 | Draw a 5 s scribble: line follows the pen, tapers with pressure, no gaps; Undo/Redo step through strokes; Eraser removes whole strokes; Lasso selects and deletes; sliders change width/opacity live |
+| 2 | **Vector ink + real chrome** | `Document`/`Stroke`/`Point`, ribbon mesh, pressure, undo/redo, stroke eraser, lasso select+delete, eyedropper, top bar, size/opacity sliders, 7-slot tool row, ibis palette popup | ⏸ | Draw a 5 s scribble: line follows the pen, tapers with pressure, no gaps; Undo/Redo step through strokes; Eraser removes whole strokes; Lasso selects and deletes; sliders change width/opacity live |
 | 3 | Layers | add/rename/hide/lock/opacity/merge/delete, layer panel, image import, dirty-rect cache | ⬜ | 8 layers, hide one → instant, only that layer recomposites |
 | 4 | Frames & timeline | add/duplicate/delete/hold/select/reorder, filmstrip matrix, FPS | ⬜ | 100-frame doc; tap a frame → canvas switches; drag reorders |
 | 5 | Onion skin + playback + audio | prev/next onion, tint, opacity, loop playback, scrub, audio import + waveform | ⬜ | Play at 12 fps; 120 frames in 10 s, no skipped frame; waveform matches audio |
@@ -96,6 +96,7 @@ Legend: ✅ done · 🚧 in progress · ⏸ awaiting approval · ⬜ not started
 | 2026-11-29 | 0 | PASS | [run 46231612823](https://github.com/abhiproooo/Cosmos/actions/runs/46231612823) · `cosmos-debug-apk` 790.6 KB |
 | 2026-11-29 | 1 | PASS | [run 46232501828](https://github.com/abhiproooo/Cosmos/actions/runs/46232501828) · 807.7 KB |
 | 2026-11-29 | 1b | PASS | [run 46233722488](https://github.com/abhiproooo/Cosmos/actions/runs/46233722488) |
+| 2026-11-29 | 2 | ⏸ awaiting your check | [run 46255680540](https://github.com/abhiproooo/Cosmos/actions/runs/46255680540) · `cosmos-debug-apk` 1.19 MB · first-try green |
 
 ### How to watch
 
