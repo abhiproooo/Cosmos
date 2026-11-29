@@ -5,9 +5,14 @@ on:
     branches: [ main, 'phase/**' ]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     env:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -37,7 +42,36 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      # No token needed: this writes the error into the public run page,
+      # so the agent can read failures over plain HTTP.
+      - name: Publish build failure summary
+        if: failure()
+        run: |
+          {
+            echo "## Build failed"
+            echo ""
+            echo "### Key errors"
+            echo '```'
+            grep -nE '(^e: |error:|Error:|FAILURE:|What went wrong|Caused by:|Execution failed|Could not (resolve|find|download)|> Task .* FAILED|CMake Error|ninja: build stopped|ld: error)' build.log | head -n 100 || true
+            echo '```'
+            echo ""
+            echo "### Last 150 lines"
+            echo '```'
+            tail -n 150 build.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 3
 
       - name: Upload APK
         if: success()

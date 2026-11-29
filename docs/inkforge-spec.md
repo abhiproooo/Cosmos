@@ -457,6 +457,19 @@ A release candidate ships only when:
 
 ---
 
+## 16. Decision log (deviations from v0.1)
+
+| # | Phase | Decision | Why | Reversible? |
+|---|---|---|---|---|
+| D1 | 1 | **SDL2 dropped.** Window and input come from Kotlin `SurfaceView` + `MotionEvent` + JNI. | SDL2 would be a second window/input system for no gain, and one more native dependency to build. | Yes — reintroduce only if desktop targets are added. |
+| D2 | 1 | **Skia deferred to Phase 2.** Phase 1 renders through a thin GLES 3.0 `Renderer` interface. | Skia builds are slow and fragile in CI and would block the canvas. Phase 1 needs one textured quad, not a full 2D engine. | Yes — `Renderer` is an interface; Skia becomes a second implementation. |
+| D3 | 1 | **Render on the UI thread** via one-shot `Choreographer.postFrameCallback`. | Simplest correct path: EGL context, surface lifecycle, and the callback all live on the UI thread. No render thread, no locking, no loop. | Yes — move to a dedicated thread if UI-thread frame time exceeds budget. |
+| D4 | 1 | **Paper is 1080 × 1920** (portrait) with a procedural grid. | Gives a visible, pannable surface for verifying the canvas before brushes exist. | Yes — becomes `canvas.resize` in Phase 7. |
+| D5 | 1 | **Dirty-rect compositing deferred to Phase 3.** Phase 1 redraws one quad per invalidation. | There is no layered content yet, so the only dirty rect is the whole screen. Scissor/dirty-rect work starts when layers exist, where it actually saves work. | Yes — the renderer already takes an explicit screen rect; adding a scissor is local. |
+
+
+---
+
 ## 15. Delivery, repo & secrets
 
 - **Repo:** public GitHub repo on the user's account. One branch per phase: `phase/0-skeleton`, `phase/1-canvas`, ...
