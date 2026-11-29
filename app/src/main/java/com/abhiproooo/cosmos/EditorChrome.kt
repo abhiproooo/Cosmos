@@ -198,6 +198,8 @@ class EditorChrome @JvmOverloads constructor(
     private val libraryCloseRect = RectF()
     private val libCategoryRects = mutableListOf<Pair<String, RectF>>()
     private val libPresetRects = mutableListOf<RectF>()
+    private val libPrevRect = RectF()
+    private val libNextRect = RectF()
     private val libSizeTrack = RectF()
     private val libOpacityTrack = RectF()
 
@@ -205,6 +207,7 @@ class EditorChrome @JvmOverloads constructor(
     private var brushLibraryOpen = false
     private var brushPresetIndex = 0
     private var brushCategory = "All"
+    private var libOffset = 0
 
     private var lastTop = -1
     private var lastBottom = -1
@@ -214,7 +217,8 @@ class EditorChrome @JvmOverloads constructor(
     private enum class Press {
         NONE, UNDO, REDO, FIT, MORE, TOOL, DELETE, DESELECT, FINISH,
         PALETTE_TOOL, PALETTE_CLOSE, LIBRARY_CATEGORY, LIBRARY_PRESET,
-        LIBRARY_CLOSE, SIZE, OPACITY, LIB_SIZE, LIB_OPACITY, BRUSH_CHIP, COLOUR_CHIP,
+        LIBRARY_CLOSE, LIB_PREV, LIB_NEXT, SIZE, OPACITY, LIB_SIZE, LIB_OPACITY,
+        BRUSH_CHIP, COLOUR_CHIP,
     }
 
     private var press = Press.NONE
@@ -320,6 +324,10 @@ class EditorChrome @JvmOverloads constructor(
         val sliderH = Theme.dp(100f)
         libraryCloseRect.set(libraryRect.right - Theme.dp(46f), libraryRect.top + Theme.dp(4f),
             libraryRect.right - Theme.dp(4f), libraryRect.top + Theme.dp(40f))
+        libPrevRect.set(libraryRect.right - Theme.dp(146f), libraryRect.top + Theme.dp(4f),
+            libraryRect.right - Theme.dp(106f), libraryRect.top + Theme.dp(40f))
+        libNextRect.set(libraryRect.right - Theme.dp(102f), libraryRect.top + Theme.dp(4f),
+            libraryRect.right - Theme.dp(62f), libraryRect.top + Theme.dp(40f))
 
         val listTop = libraryRect.top + headerH
         val listBottom = libraryRect.bottom - sliderH
@@ -335,7 +343,9 @@ class EditorChrome @JvmOverloads constructor(
 
         val rowH2 = Theme.dp(54f)
         val maxRows = maxOf(1, ((listBottom - listTop) / rowH2).toInt())
-        val visible = BrushLibrary.visible(brushCategory).take(maxRows)
+        val allVisible = BrushLibrary.visible(brushCategory)
+        libOffset = libOffset.coerceIn(0, maxOf(0, allVisible.size - maxRows))
+        val visible = allVisible.drop(libOffset).take(maxRows)
         visible.forEachIndexed { index, _ ->
             val t = listTop + index * rowH2
             libPresetRects.add(
@@ -546,6 +556,11 @@ class EditorChrome @JvmOverloads constructor(
         Icons.draw(canvas, Icon.CLOSE, libraryCloseRect.centerX(), libraryCloseRect.centerY(),
             Theme.dp(7f), Theme.iconDim, fill, stroke, path)
 
+        if (libOffset > 0) drawChevron(canvas, libPrevRect, up = true)
+        if (libOffset + libPresetRects.size < BrushLibrary.visible(brushCategory).size) {
+            drawChevron(canvas, libNextRect, up = false)
+        }
+
         libCategoryRects.forEach { (category, rect) ->
             val active = category == brushCategory
             if (active) {
@@ -558,7 +573,7 @@ class EditorChrome @JvmOverloads constructor(
             smallPaint.textAlign = Paint.Align.LEFT
         }
 
-        val visible = BrushLibrary.visible(brushCategory)
+        val visible = BrushLibrary.visible(brushCategory).drop(libOffset)
         libPresetRects.forEachIndexed { index, rect ->
             if (index >= visible.size) return@forEachIndexed
             val preset = visible[index]
@@ -594,6 +609,23 @@ class EditorChrome @JvmOverloads constructor(
             brushWidth.toInt().toString())
         drawSlider(canvas, "Opacity", libOpacityTrack, (brushOpacity - 0.05f) / 0.95f,
             "${(brushOpacity * 100).toInt()}%")
+    }
+
+    private fun drawChevron(canvas: Canvas, rect: RectF, up: Boolean) {
+        fill.color = Theme.elevatedHigh
+        canvas.drawRoundRect(rect, Theme.dp(8f), Theme.dp(8f), fill)
+        path.reset()
+        if (up) {
+            path.moveTo(rect.centerX() - Theme.dp(6f), rect.centerY() + Theme.dp(3f))
+            path.lineTo(rect.centerX(), rect.centerY() - Theme.dp(4f))
+            path.lineTo(rect.centerX() + Theme.dp(6f), rect.centerY() + Theme.dp(3f))
+        } else {
+            path.moveTo(rect.centerX() - Theme.dp(6f), rect.centerY() - Theme.dp(3f))
+            path.lineTo(rect.centerX(), rect.centerY() + Theme.dp(4f))
+            path.lineTo(rect.centerX() + Theme.dp(6f), rect.centerY() - Theme.dp(3f))
+        }
+        stroke.color = Theme.icon
+        canvas.drawPath(path, stroke)
     }
 
     private fun glStatusText(code: Int): String = when (code) {
@@ -715,9 +747,20 @@ class EditorChrome @JvmOverloads constructor(
                         invalidate()
                         tool?.let { selectTool(it) }
                     }
+                    Press.LIB_PREV -> {
+                        libOffset = maxOf(0, libOffset - 1)
+                        layoutChrome()
+                        invalidate()
+                    }
+                    Press.LIB_NEXT -> {
+                        libOffset += 1
+                        layoutChrome()
+                        invalidate()
+                    }
                     Press.LIBRARY_CATEGORY -> {
                         BrushLibrary.categories.getOrNull(pressedIndex)?.let {
                             brushCategory = it
+                            libOffset = 0
                             layoutChrome()
                             invalidate()
                         }
@@ -779,6 +822,14 @@ class EditorChrome @JvmOverloads constructor(
             press = Press.LIBRARY_CLOSE
             return true
         }
+        if (libPrevRect.contains(x, y)) {
+            press = Press.LIB_PREV
+            return true
+        }
+        if (libNextRect.contains(x, y)) {
+            press = Press.LIB_NEXT
+            return true
+        }
         libCategoryRects.forEachIndexed { index, entry ->
             if (entry.second.contains(x, y)) {
                 press = Press.LIBRARY_CATEGORY
@@ -814,7 +865,7 @@ class EditorChrome @JvmOverloads constructor(
     }
 
     private fun applyPresetAt(index: Int) {
-        val preset = BrushLibrary.visible(brushCategory).getOrNull(index) ?: return
+        val preset = BrushLibrary.visible(brushCategory).getOrNull(index + libOffset) ?: return
         val realIndex = BrushLibrary.presets.indexOf(preset)
         if (realIndex < 0) return
         applyPreset(realIndex)
