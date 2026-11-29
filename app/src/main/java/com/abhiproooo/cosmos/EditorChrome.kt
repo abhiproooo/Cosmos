@@ -65,10 +65,22 @@ class EditorChrome @JvmOverloads constructor(
     var tuning: BrushTuning = BrushTuning()
         private set
 
+    var strokeColor: Int = Color.parseColor("#101014")
+        private set
+
+    var fillColor: Int = Color.parseColor("#88F5325B")
+        private set
+
+    var showPoints: Boolean = true
+        private set
+
     var onToolChanged: ((Tool) -> Unit)? = null
     var onBrushChanged: ((Float, Float, Int) -> Unit)? = null
     var onBrushStyleChanged: ((Float, Float) -> Unit)? = null
     var onTuningChanged: ((BrushTuning) -> Unit)? = null
+    var onStrokeColorChanged: ((Int) -> Unit)? = null
+    var onFillColorChanged: ((Int) -> Unit)? = null
+    var onShowPointsChanged: ((Boolean) -> Unit)? = null
     var onUndo: (() -> Unit)? = null
     var onRedo: (() -> Unit)? = null
     var onFit: (() -> Unit)? = null
@@ -91,8 +103,24 @@ class EditorChrome @JvmOverloads constructor(
 
     fun setColor(color: Int) {
         brushColor = color
+        strokeColor = color
         invalidate()
         pushBrush()
+        onStrokeColorChanged?.invoke(color)
+    }
+
+    fun setStrokeColor(color: Int) = setColor(color)
+
+    fun setFillColorValue(color: Int) {
+        fillColor = color
+        invalidate()
+        onFillColorChanged?.invoke(color)
+    }
+
+    fun setShowPointsValue(show: Boolean) {
+        showPoints = show
+        invalidate()
+        onShowPointsChanged?.invoke(show)
     }
 
     fun applyPreset(index: Int) {
@@ -178,6 +206,7 @@ class EditorChrome @JvmOverloads constructor(
 
     private val titleRect = RectF()
     private val toolBarRect = RectF()
+    private val leftToolsRect = RectF()
     private val rightRect = RectF()
     private val settingsRect = RectF()
     private val timelineRect = RectF()
@@ -190,6 +219,11 @@ class EditorChrome @JvmOverloads constructor(
     private val opacityTrack = RectF()
     private val rightOpacityTrack = RectF()
     private val brushChipRect = RectF()
+    private val strokeChipRect = RectF()
+    private val fillChipRect = RectF()
+    private val pointsToggleRect = RectF()
+    private val swatchPopupRect = RectF()
+    private val swatchRects = mutableListOf<RectF>()
 
     private val finishRect = RectF()
     private val deleteRect = RectF()
@@ -222,6 +256,10 @@ class EditorChrome @JvmOverloads constructor(
     private val libPressureTrack = RectF()
     private val toggleRects = LinkedHashMap<String, RectF>()
 
+    private var landscape = false
+    private var swatchOpen = false
+    private var colorTarget = 0  // 0 = stroke, 1 = fill
+
     private var toolPaletteOpen = false
     private var brushLibraryOpen = false
     private var brushPresetIndex = 0
@@ -231,6 +269,8 @@ class EditorChrome @JvmOverloads constructor(
     private var playing = false
 
     private var lastInsets = ""
+    private var currentLeftInset = 0f
+    private var currentTopInset = 0f
 
     // ------------------------------------------------------------------- input
 
@@ -240,7 +280,7 @@ class EditorChrome @JvmOverloads constructor(
         LIBRARY_CLOSE, LIB_PREV, LIB_NEXT, SIZE, OPACITY, RIGHT_OPACITY,
         LIB_SIZE, LIB_OPACITY, LIB_STABILIZER, LIB_PRESSURE,
         TOGGLE_SMOOTH, TOGGLE_SNAP, TOGGLE_TAPER, TOGGLE_FILL,
-        BRUSH_CHIP, PLAY, FRAME,
+        BRUSH_CHIP, PLAY, FRAME, STROKE_CHIP, FILL_CHIP, POINTS_TOGGLE, SWATCH,
     }
 
     private var press = Press.NONE
@@ -265,10 +305,17 @@ class EditorChrome @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
+        landscape = w > h
+        val toolColumnW = Theme.dp(56f)
+        val leftInset = if (landscape) toolColumnW else 0f
+        currentLeftInset = leftInset
+        currentTopInset = if (landscape) titleH else topH
+
         titleRect.set(0f, 0f, w, titleH)
         toolBarRect.set(0f, titleH, w, topH)
-        rightRect.set(w - rightW, topH, w, h - timelineH)
-        settingsRect.set(0f, h - timelineH - settingsH, w - rightW, h - timelineH)
+        leftToolsRect.set(0f, titleH, toolColumnW, h - timelineH)
+        rightRect.set(w - rightW, currentTopInset, w, h - timelineH)
+        settingsRect.set(leftInset, h - timelineH - settingsH, w - rightW, h - timelineH)
         timelineRect.set(0f, h - timelineH, w, h)
 
         val button = Theme.dp(30f)
@@ -283,10 +330,16 @@ class EditorChrome @JvmOverloads constructor(
         opacityTrack.set(settingsRect.left + Theme.dp(64f), settingsRect.top + Theme.dp(44f),
             settingsRect.right - Theme.dp(18f), settingsRect.top + Theme.dp(50f))
 
-        rightOpacityTrack.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(82f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(88f))
-        brushChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(104f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(150f))
+        rightOpacityTrack.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(64f),
+            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(70f))
+        brushChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(78f),
+            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(108f))
+        strokeChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(112f),
+            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(138f))
+        fillChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(142f),
+            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(168f))
+        pointsToggleRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(172f),
+            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(198f))
 
         finishRect.set(settingsRect.right - Theme.dp(216f), settingsRect.top + Theme.dp(10f),
             settingsRect.right - Theme.dp(144f), settingsRect.top + Theme.dp(50f))
@@ -309,15 +362,50 @@ class EditorChrome @JvmOverloads constructor(
         }
 
         toolSlots.clear()
-        val cell = w / (topTools.size + 1)
-        topTools.forEachIndexed { index, tool ->
-            val left = cell * index
-            toolSlots[tool] = RectF(left, toolBarRect.top, left + cell, toolBarRect.bottom)
+        if (landscape) {
+            val all = Tool.values().toList()
+            val cols = 2
+            val rows = (all.size + cols - 1) / cols
+            val cellW = toolColumnW / cols
+            val cellH = minOf(Theme.dp(34f), leftToolsRect.height() / (rows + 1))
+            all.forEachIndexed { index, tool ->
+                val r = index / cols
+                val c = index % cols
+                val l = c * cellW
+                val t = leftToolsRect.top + r * cellH
+                toolSlots[tool] = RectF(l, t, l + cellW, t + cellH)
+            }
+            moreRect.set(0f, leftToolsRect.bottom - cellH, toolColumnW, leftToolsRect.bottom)
+        } else {
+            val cell = w / (topTools.size + 1)
+            topTools.forEachIndexed { index, tool ->
+                val left = cell * index
+                toolSlots[tool] = RectF(left, toolBarRect.top, left + cell, toolBarRect.bottom)
+            }
+            moreRect.set(w - cell, toolBarRect.top, w, toolBarRect.bottom)
         }
-        moreRect.set(w - cell, toolBarRect.top, w, toolBarRect.bottom)
 
+        layoutSwatches()
         layoutPalette()
         layoutLibrary()
+    }
+
+    private fun layoutSwatches() {
+        swatchRects.clear()
+        if (!swatchOpen) return
+        val pw = Theme.dp(180f)
+        val ph = Theme.dp(64f)
+        val anchor = if (colorTarget == 0) strokeChipRect.top else fillChipRect.top
+        val left = rightRect.left - pw + Theme.dp(10f)
+        swatchPopupRect.set(left, anchor, left + pw, anchor + ph)
+        val cw = (pw - Theme.dp(20f)) / Theme.swatches.size
+        Theme.swatches.forEachIndexed { index, _ ->
+            val x = left + Theme.dp(10f) + index * cw
+            swatchRects.add(
+                RectF(x + Theme.dp(2f), anchor + Theme.dp(16f),
+                    x + cw - Theme.dp(2f), anchor + Theme.dp(48f)),
+            )
+        }
     }
 
     private fun layoutPalette() {
@@ -411,11 +499,11 @@ class EditorChrome @JvmOverloads constructor(
     }
 
     private fun notifyInsets() {
-        val key = "$rightW:${topH.toInt()}:${(timelineH + settingsH).toInt()}"
+        val key = "$currentLeftInset:$currentTopInset:$rightW:${(timelineH + settingsH).toInt()}"
         if (key == lastInsets) return
         lastInsets = key
-        onInsetsChanged?.invoke(0, topH.toInt(), rightW.toInt(),
-            (timelineH + settingsH).toInt())
+        onInsetsChanged?.invoke(currentLeftInset.toInt(), currentTopInset.toInt(),
+            rightW.toInt(), (timelineH + settingsH).toInt())
     }
 
     private fun pushBrush() {
@@ -441,10 +529,11 @@ class EditorChrome @JvmOverloads constructor(
         if (width == 0 || height == 0) return
         layoutChrome()
         drawTitle(canvas)
-        drawToolBar(canvas)
+        if (landscape) drawLeftTools(canvas) else drawToolBar(canvas)
         drawRightPanel(canvas)
         drawSettings(canvas)
         drawTimeline(canvas)
+        if (swatchOpen) drawSwatches(canvas)
         if (toolPaletteOpen) drawToolPalette(canvas)
         if (brushLibraryOpen) drawBrushLibrary(canvas)
     }
@@ -491,6 +580,41 @@ class EditorChrome @JvmOverloads constructor(
             if (toolPaletteOpen) Theme.accent else Theme.icon, fill, stroke, path)
     }
 
+    private fun drawLeftTools(canvas: Canvas) {
+        fill.color = Theme.elevated
+        canvas.drawRect(leftToolsRect, fill)
+        toolSlots.forEach { (tool, rect) ->
+            val selected = tool == activeTool
+            if (selected) {
+                fill.color = Theme.accent
+                canvas.drawRoundRect(rect.left + Theme.dp(2f), rect.top + Theme.dp(2f),
+                    rect.right - Theme.dp(2f), rect.bottom - Theme.dp(2f),
+                    Theme.dp(6f), Theme.dp(6f), fill)
+            }
+            Icons.draw(canvas, iconFor(tool), rect.centerX(), rect.centerY(),
+                Theme.dp(5f), if (selected) Color.WHITE else Theme.icon, fill, stroke, path)
+        }
+        Icons.draw(canvas, Icon.MORE, moreRect.centerX(), moreRect.centerY(),
+            Theme.dp(5f), if (toolPaletteOpen) Theme.accent else Theme.icon,
+            fill, stroke, path)
+    }
+
+    private fun drawSwatches(canvas: Canvas) {
+        fill.color = Theme.elevatedHigh
+        canvas.drawRoundRect(swatchPopupRect, Theme.dp(10f), Theme.dp(10f), fill)
+        val current = if (colorTarget == 0) strokeColor else fillColor
+        swatchRects.forEachIndexed { index, rect ->
+            fill.color = Theme.swatches[index]
+            canvas.drawRoundRect(rect, Theme.dp(5f), Theme.dp(5f), fill)
+            if (Theme.swatches[index] == current) {
+                stroke.color = Theme.accent
+                stroke.strokeWidth = Theme.dp(2f)
+                canvas.drawRoundRect(rect, Theme.dp(5f), Theme.dp(5f), stroke)
+                stroke.strokeWidth = Theme.dp(1.7f)
+            }
+        }
+    }
+
     private fun drawRightPanel(canvas: Canvas) {
         fill.color = Theme.elevated
         canvas.drawRect(rightRect, fill)
@@ -517,7 +641,7 @@ class EditorChrome @JvmOverloads constructor(
 
         smallPaint.color = Theme.textDim
         canvas.drawText("Opacity", rightRect.left + Theme.dp(10f),
-            rightRect.top + Theme.dp(94f), smallPaint)
+            rightRect.top + Theme.dp(60f), smallPaint)
         drawSlider(canvas, "", rightOpacityTrack, (brushOpacity - 0.05f) / 0.95f,
             "${(brushOpacity * 100).toInt()}%")
 
@@ -530,7 +654,30 @@ class EditorChrome @JvmOverloads constructor(
         smallPaint.color = Theme.text
         canvas.drawText("Brush", brushChipRect.left + Theme.dp(32f),
             brushChipRect.centerY() + Theme.dp(3.5f), smallPaint)
+
+        drawColourChip(canvas, strokeChipRect, strokeColor, "Stroke")
+        drawColourChip(canvas, fillChipRect, fillColor, "Fill")
+
+        fill.color = if (showPoints) Theme.accent else Theme.elevatedHigh
+        canvas.drawRoundRect(pointsToggleRect, Theme.dp(9f), Theme.dp(9f), fill)
+        smallPaint.color = if (showPoints) Color.WHITE else Theme.textDim
+        smallPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText("Points", pointsToggleRect.centerX(),
+            pointsToggleRect.centerY() + Theme.dp(3.5f), smallPaint)
+        smallPaint.textAlign = Paint.Align.LEFT
         smallPaint.color = Theme.textDim
+    }
+
+    private fun drawColourChip(canvas: Canvas, rect: RectF, color: Int, label: String) {
+        fill.color = color
+        canvas.drawRoundRect(rect, Theme.dp(8f), Theme.dp(8f), fill)
+        stroke.color = Theme.divider
+        canvas.drawRoundRect(rect, Theme.dp(8f), Theme.dp(8f), stroke)
+        smallPaint.color = if (color == Color.WHITE || color == Color.parseColor("#FFD23F"))
+            Color.parseColor("#222228") else Color.WHITE
+        smallPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText(label, rect.centerX(), rect.centerY() + Theme.dp(3.5f), smallPaint)
+        smallPaint.textAlign = Paint.Align.LEFT
     }
 
     private fun drawSettings(canvas: Canvas) {
@@ -772,6 +919,7 @@ class EditorChrome @JvmOverloads constructor(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (swatchOpen) return swatchDown(x, y)
                 if (brushLibraryOpen) return libraryDown(x, y)
                 if (toolPaletteOpen) return paletteDown(x, y)
 
@@ -784,7 +932,7 @@ class EditorChrome @JvmOverloads constructor(
                     return true
                 }
 
-                if (toolBarRect.contains(x, y)) {
+                if (toolBarRect.contains(x, y) || leftToolsRect.contains(x, y)) {
                     toolSlots.forEach { (tool, rect) ->
                         if (rect.contains(x, y)) {
                             press = Press.TOOL
@@ -800,6 +948,21 @@ class EditorChrome @JvmOverloads constructor(
 
                 if (rightRect.contains(x, y)) {
                     when {
+                        strokeChipRect.contains(x, y) -> {
+                            colorTarget = 0
+                            swatchOpen = true
+                            layoutChrome()
+                            invalidate()
+                            return true
+                        }
+                        fillChipRect.contains(x, y) -> {
+                            colorTarget = 1
+                            swatchOpen = true
+                            layoutChrome()
+                            invalidate()
+                            return true
+                        }
+                        pointsToggleRect.contains(x, y) -> { press = Press.POINTS_TOGGLE; return true }
                         brushChipRect.contains(x, y) -> { press = Press.BRUSH_CHIP; return true }
                         sliderHit(rightOpacityTrack, x, y) -> {
                             draggingRightOpacity = true
@@ -877,6 +1040,14 @@ class EditorChrome @JvmOverloads constructor(
                     Press.DELETE -> onDeleteSelection?.invoke()
                     Press.DESELECT -> onDeselect?.invoke()
                     Press.FINISH -> onFinishPath?.invoke()
+                    Press.POINTS_TOGGLE -> setShowPointsValue(!showPoints)
+                    Press.SWATCH -> {
+                        Theme.swatches.getOrNull(pressedIndex)?.let {
+                            if (colorTarget == 0) setStrokeColor(it) else setFillColorValue(it)
+                        }
+                        swatchOpen = false
+                        invalidate()
+                    }
                     Press.BRUSH_CHIP -> {
                         brushLibraryOpen = true
                         layoutChrome()
@@ -932,7 +1103,8 @@ class EditorChrome @JvmOverloads constructor(
                     }
                     Press.SIZE, Press.OPACITY, Press.RIGHT_OPACITY,
                     Press.LIB_SIZE, Press.LIB_OPACITY,
-                    Press.LIB_STABILIZER, Press.LIB_PRESSURE, Press.NONE -> Unit
+                    Press.LIB_STABILIZER, Press.LIB_PRESSURE,
+                    Press.STROKE_CHIP, Press.FILL_CHIP, Press.NONE -> Unit
                 }
                 press = Press.NONE
                 pressedTool = null
@@ -954,6 +1126,22 @@ class EditorChrome @JvmOverloads constructor(
             }
         }
         return false
+    }
+
+    private fun swatchDown(x: Float, y: Float): Boolean {
+        if (!swatchPopupRect.contains(x, y)) {
+            swatchOpen = false
+            invalidate()
+            return true
+        }
+        swatchRects.forEachIndexed { index, rect ->
+            if (rect.contains(x, y)) {
+                press = Press.SWATCH
+                pressedIndex = index
+                return@forEachIndexed
+            }
+        }
+        return true
     }
 
     private fun paletteDown(x: Float, y: Float): Boolean {

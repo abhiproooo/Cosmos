@@ -43,6 +43,12 @@ public:
               const cosmos::Document& document,
               const cosmos::Stroke* overlay);
 
+    /** Visible vector anchors and Bezier handles, drawn on top of the ink. */
+    void drawAnchors(int screenWidth, int screenHeight,
+                     float paperWidth, float paperHeight,
+                     float scale, float angle, float centerX, float centerY,
+                     const std::vector<cosmos::InkVertex>& vertices);
+
 private:
     void drawPaper(int screenWidth, int screenHeight,
                    float paperWidth, float paperHeight,

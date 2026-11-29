@@ -64,6 +64,18 @@ Java_com_abhiproooo_cosmos_CanvasView_nativeSetBrushStyle(JNIEnv* /*env*/, jobje
 }
 
 JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSetFillColor(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                         jint color) {
+    gCanvas.setFillColor(static_cast<uint32_t>(color));
+}
+
+JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSetShowPoints(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                          jboolean show) {
+    gCanvas.setShowPoints(show == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeSetTuning(
     JNIEnv* /*env*/, jobject /*thiz*/,
     jfloat stabilizer, jfloat pressureAmount, jboolean simplify,

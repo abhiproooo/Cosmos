@@ -33,7 +33,8 @@ struct Point {
 struct Stroke {
     uint32_t id = 0;
     uint32_t brush = 1;
-    uint32_t color = 0xFF101014u;  // ARGB
+    uint32_t color = 0xFF101014u;      // outline / stroke colour (ARGB)
+    uint32_t fillColor = 0x88F5325Bu;  // fill colour, independent of the outline
     float width = 8.0f;            // paper pixels
     float opacity = 1.0f;
     float taper = 0.92f;           // legacy default; new strokes set per-end flags

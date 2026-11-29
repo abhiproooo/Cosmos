@@ -43,6 +43,7 @@ public:
         kToolRect = 12,
         kToolEllipse = 13,
         kToolLine = 14,
+        kToolPoint = 15,     // insert an anchor on an existing path
     };
 
     void onSurfaceCreated(ANativeWindow* window, int width, int height);
@@ -56,6 +57,8 @@ public:
     void setTool(int tool);
     void setBrush(float width, float opacity, uint32_t color);
     void setBrushStyle(float hardness, float taper);
+    void setFillColor(uint32_t color) { brushFillColor_ = color; }
+    void setShowPoints(bool show) { showPoints_ = show; }
 
     /** All brush tuning in one call, so the UI can apply presets atomically. */
     void setTuning(float stabilizer, float pressureAmount, bool simplify,
@@ -122,6 +125,7 @@ private:
     void buildOverlay();
     uint32_t sampleColour(float px, float py) const;
     bool fillAt(float px, float py);
+    bool addPointAt(float px, float py);
 
     // True vector tools.
     void beginPen(float px, float py);
@@ -183,6 +187,9 @@ private:
 
     float brushHardness_ = 0.75f;
     float brushTaper_ = 0.92f;
+    uint32_t brushFillColor_ = 0x88F5325Bu;
+    bool showPoints_ = true;
+    std::vector<cosmos::InkVertex> anchorVerts_;
 
     // Freehand tuning (screen space where it matters).
     float stabilizer_ = 0.77f;     // 0 = raw input, 1 = very steady

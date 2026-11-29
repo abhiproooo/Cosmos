@@ -130,9 +130,13 @@ void buildStrokeMesh(const Stroke& stroke, std::vector<InkVertex>& out) {
     for (size_t i = 0; i < count; ++i) {
         Vec2 tangent;
         if (i == 0) {
-            tangent = {samples[1].x - samples[0].x, samples[1].y - samples[0].y};
+            // Closed paths wrap the tangent around so the last segment meets
+            // the first one without a kink.
+            const Sample& prev = stroke.closed ? samples[count - 1] : samples[0];
+            tangent = {samples[1].x - prev.x, samples[1].y - prev.y};
         } else if (i + 1 == count) {
-            tangent = {samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y};
+            const Sample& next = stroke.closed ? samples[0] : samples[i];
+            tangent = {next.x - samples[i - 1].x, next.y - samples[i - 1].y};
         } else {
             tangent = {samples[i + 1].x - samples[i - 1].x,
                        samples[i + 1].y - samples[i - 1].y};
@@ -155,6 +159,13 @@ void buildStrokeMesh(const Stroke& stroke, std::vector<InkVertex>& out) {
             }
         }
         pushSample(out, {samples[i].x, samples[i].y}, normal, half);
+    }
+
+    if (stroke.closed) {
+        // A triangle strip has no implicit wrap-around: repeat the first pair
+        // so rectangles and ellipses are actually closed, not open at one spot.
+        out.push_back(out[0]);
+        out.push_back(out[1]);
     }
 }
 
@@ -239,6 +250,47 @@ void simplifyStroke(Stroke& stroke, float tolerance) {
     }
     if (reduced.size() >= 2) {
         points = std::move(reduced);
+    }
+}
+
+
+void buildPointOverlay(const Stroke& stroke, float radiusPaper,
+                       std::vector<InkVertex>& out) {
+    out.clear();
+
+    auto square = [&](float x, float y, float r) {
+        out.push_back({x - r, y - r, 0.0f, 0.0f});
+        out.push_back({x + r, y - r, 0.0f, 0.0f});
+        out.push_back({x + r, y + r, 0.0f, 0.0f});
+        out.push_back({x - r, y - r, 0.0f, 0.0f});
+        out.push_back({x + r, y + r, 0.0f, 0.0f});
+        out.push_back({x - r, y + r, 0.0f, 0.0f});
+    };
+    auto segment = [&](float ax, float ay, float bx, float by, float half) {
+        const float dx = bx - ax;
+        const float dy = by - ay;
+        const float len = std::sqrt(dx * dx + dy * dy);
+        if (len < 0.00001f) return;
+        const float nx = -dy / len * half;
+        const float ny = dx / len * half;
+        out.push_back({ax + nx, ay + ny, 0.0f, 0.0f});
+        out.push_back({bx + nx, by + ny, 0.0f, 0.0f});
+        out.push_back({bx - nx, by - ny, 0.0f, 0.0f});
+        out.push_back({ax + nx, ay + ny, 0.0f, 0.0f});
+        out.push_back({bx - nx, by - ny, 0.0f, 0.0f});
+        out.push_back({ax - nx, ay - ny, 0.0f, 0.0f});
+    };
+
+    for (const Point& point : stroke.points) {
+        if (point.hasIn) {
+            segment(point.inX, point.inY, point.x, point.y, radiusPaper * 0.18f);
+            square(point.inX, point.inY, radiusPaper * 0.70f);
+        }
+        if (point.hasOut) {
+            segment(point.x, point.y, point.outX, point.outY, radiusPaper * 0.18f);
+            square(point.outX, point.outY, radiusPaper * 0.70f);
+        }
+        square(point.x, point.y, radiusPaper);
     }
 }
 

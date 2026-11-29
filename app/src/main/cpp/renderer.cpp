@@ -407,6 +407,36 @@ void Renderer::drawInk(const cosmos::Document& document,
     glDisable(GL_BLEND);
 }
 
+void Renderer::drawAnchors(int screenWidth, int screenHeight,
+                           float paperWidth, float paperHeight,
+                           float scale, float angle, float centerX, float centerY,
+                           const std::vector<cosmos::InkVertex>& vertices) {
+    if (fillProgram_ == 0 || vertices.empty()) {
+        return;
+    }
+    const size_t bytes = vertices.size() * sizeof(cosmos::InkVertex);
+    glBindBuffer(GL_ARRAY_BUFFER, inkVbo_);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(bytes),
+                 vertices.data(), GL_STREAM_DRAW);
+
+    glUseProgram(fillProgram_);
+    glUniform2f(fuPaperSize_, paperWidth, paperHeight);
+    glUniform1f(fuScale_, scale);
+    glUniform1f(fuAngle_, angle);
+    glUniform2f(fuCenter_, centerX, centerY);
+    glUniform2f(fuScreen_, static_cast<float>(screenWidth),
+                static_cast<float>(screenHeight));
+    glUniform4f(fuColor_, 0.96f, 0.20f, 0.36f, 1.0f);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE,
+                          static_cast<GLsizei>(sizeof(cosmos::InkVertex)),
+                          reinterpret_cast<const void*>(0));
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size()));
+    glDisableVertexAttribArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glUseProgram(0);
+}
+
 void Renderer::drawStroke(const cosmos::Stroke& stroke,
                           int screenWidth, int screenHeight,
                           float paperWidth, float paperHeight,
@@ -431,7 +461,11 @@ void Renderer::drawStroke(const cosmos::Stroke& stroke,
             glUniform2f(fuCenter_, centerX, centerY);
             glUniform2f(fuScreen_, static_cast<float>(screenWidth),
                         static_cast<float>(screenHeight));
-            glUniform4f(fuColor_, r, g, b, a * stroke.opacity * 0.9f);
+            const float fa = static_cast<float>((stroke.fillColor >> 24) & 0xFFu) / 255.0f;
+            const float fr = static_cast<float>((stroke.fillColor >> 16) & 0xFFu) / 255.0f;
+            const float fg = static_cast<float>((stroke.fillColor >> 8) & 0xFFu) / 255.0f;
+            const float fb = static_cast<float>(stroke.fillColor & 0xFFu) / 255.0f;
+            glUniform4f(fuColor_, fr, fg, fb, fa * stroke.opacity);
             glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE,
                                   static_cast<GLsizei>(sizeof(cosmos::InkVertex)),
                                   reinterpret_cast<const void*>(0));

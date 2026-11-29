@@ -35,4 +35,8 @@ void smoothStroke(Stroke& stroke, int passes);
 /** Drops points that do not change the shape beyond [tolerance] paper px. */
 void simplifyStroke(Stroke& stroke, float tolerance);
 
+/** Triangles for visible anchors, Bezier handles and their connecting lines. */
+void buildPointOverlay(const Stroke& stroke, float radiusPaper,
+                       std::vector<InkVertex>& out);
+
 }  // namespace cosmos

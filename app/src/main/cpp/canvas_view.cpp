@@ -492,6 +492,10 @@ bool CanvasView::beginToolGesture(float sx, float sy, float pressure) {
             toolGesture_ = false;
             return fillAt(px, py);
 
+        case kToolPoint:
+            toolGesture_ = false;
+            return addPointAt(px, py);
+
         case kToolPen:
             toolGesture_ = true;
             beginPen(px, py);
@@ -613,6 +617,7 @@ void CanvasView::beginStroke(float px, float py, float pressure) {
     activeStroke_.id = document_.newId();
     activeStroke_.brush = static_cast<uint32_t>(tool_);
     activeStroke_.color = brushColor_;
+    activeStroke_.fillColor = brushFillColor_;
     activeStroke_.width = brushWidth_;
     activeStroke_.opacity = brushOpacity_;
     activeStroke_.pressureAmount = pressureAmount_;
@@ -845,6 +850,55 @@ bool CanvasView::fillAt(float px, float py) {
     return false;
 }
 
+bool CanvasView::addPointAt(float px, float py) {
+    auto& strokes = document_.activeLayer().strokes;
+    float best = 24.0f / std::max(camera_.scale, 0.02f);
+    size_t bestStroke = 0;
+    size_t bestSegment = 0;
+    float bestT = 0.0f;
+    bool found = false;
+
+    for (size_t s = 0; s < strokes.size(); ++s) {
+        const auto& points = strokes[s].points;
+        const size_t count = strokes[s].closed ? points.size() : points.size() - 1;
+        for (size_t i = 0; i < count && i + 1 < points.size(); ++i) {
+            const cosmos::Point& a = points[i];
+            const cosmos::Point& b = points[(i + 1) % points.size()];
+            const float dx = b.x - a.x;
+            const float dy = b.y - a.y;
+            const float len2 = dx * dx + dy * dy;
+            if (len2 < 0.000001f) continue;
+            float t = ((px - a.x) * dx + (py - a.y) * dy) / len2;
+            t = std::clamp(t, 0.0f, 1.0f);
+            const float d = std::hypot(px - (a.x + t * dx), py - (a.y + t * dy));
+            if (d < best) {
+                best = d;
+                bestStroke = s;
+                bestSegment = i;
+                bestT = t;
+                found = true;
+            }
+        }
+    }
+    if (!found) {
+        return false;
+    }
+
+    const auto& points = strokes[bestStroke].points;
+    const cosmos::Point& a = points[bestSegment];
+    const cosmos::Point& b = points[(bestSegment + 1) % points.size()];
+    cosmos::Point point;
+    point.x = a.x + (b.x - a.x) * bestT;
+    point.y = a.y + (b.y - a.y) * bestT;
+    point.pressure = a.pressure + (b.pressure - a.pressure) * bestT;
+    point.id = document_.newId();
+
+    document_.beginEdit();
+    strokes[bestStroke].points.insert(
+        strokes[bestStroke].points.begin() + static_cast<long>(bestSegment) + 1, point);
+    return true;
+}
+
 // ------------------------------------------------------------ vector paths
 
 void CanvasView::beginPen(float px, float py) {
@@ -903,6 +957,7 @@ void CanvasView::commitPen(bool closed) {
     stroke.id = document_.newId();
     stroke.brush = kToolPen;
     stroke.color = brushColor_;
+    stroke.fillColor = brushFillColor_;
     stroke.width = brushWidth_;
     stroke.opacity = brushOpacity_;
     stroke.taper = brushTaper_;
@@ -1059,6 +1114,7 @@ cosmos::Stroke CanvasView::shapeStroke() const {
     cosmos::Stroke stroke;
     stroke.brush = static_cast<uint32_t>(tool_);
     stroke.color = brushColor_;
+    stroke.fillColor = brushFillColor_;
     stroke.width = brushWidth_;
     stroke.opacity = brushOpacity_;
     stroke.taper = brushTaper_;
@@ -1246,5 +1302,19 @@ void CanvasView::draw() {
                    camera_.scale, camera_.angle,
                    camera_.centerX, camera_.centerY,
                    document_, overlay);
+    if (showPoints_) {
+        anchorVerts_.clear();
+        const float radius = 4.0f / std::max(camera_.scale, 0.02f);
+        for (const auto& stroke : document_.activeLayer().strokes) {
+            cosmos::buildPointOverlay(stroke, radius, anchorVerts_);
+        }
+        if (!anchorVerts_.empty()) {
+            renderer_.drawAnchors(width_, height_,
+                                  document_.width, document_.height,
+                                  camera_.scale, camera_.angle,
+                                  camera_.centerX, camera_.centerY,
+                                  anchorVerts_);
+        }
+    }
     egl_.swap();
 }
