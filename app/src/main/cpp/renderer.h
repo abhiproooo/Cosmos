@@ -31,6 +31,9 @@ public:
      */
     int lastError() const { return lastError_; }
 
+    /** Brush tip hardness: 0 = soft edge, 1 = crisp edge. */
+    void setHardness(float hardness) { hardness_ = hardness; }
+
     /** Called when the EGL context is about to be lost; drops GL handles. */
     void forget();
 
@@ -70,8 +73,10 @@ private:
     GLint iuCenter_ = -1;
     GLint iuScreen_ = -1;
     GLint iuColor_ = -1;
+    GLint iuHardness_ = -1;
 
     std::vector<cosmos::InkVertex> scratch_;
     size_t inkCapacity_ = 0;
     int lastError_ = kErrorNone;
+    float hardness_ = 0.75f;
 };

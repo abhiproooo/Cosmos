@@ -17,6 +17,16 @@ struct Point {
     float y = 0.0f;
     float pressure = 1.0f;
     uint32_t id = 0;
+
+    // Cubic Bezier handles, in paper pixels, relative-free (absolute space).
+    // Freehand samples have no handles and render as a polyline; pen-tool and
+    // shape anchors carry handles and render as true vector curves.
+    float inX = 0.0f;
+    float inY = 0.0f;
+    float outX = 0.0f;
+    float outY = 0.0f;
+    bool hasIn = false;
+    bool hasOut = false;
 };
 
 /** A stroke is points, never pixels. The mesh is rebuilt deterministically. */
@@ -26,6 +36,8 @@ struct Stroke {
     uint32_t color = 0xFF101014u;  // ARGB
     float width = 8.0f;            // paper pixels
     float opacity = 1.0f;
+    float taper = 0.92f;           // 0 = flat ends, 1 = needle ends
+    bool closed = false;
     std::vector<Point> points;
 };
 

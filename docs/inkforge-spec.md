@@ -507,8 +507,18 @@ Plugins reference strokes by id, lipsync tracks reference mouth assets by id, an
 ### 18.2 Core types (Phase 2, C++)
 
 ```cpp
-struct Point  { float x, y, pressure; uint32_t id; };
-struct Stroke { uint32_t id, brush, color; float width, opacity; std::vector<Point> points; };
+struct Point {
+  float x, y, pressure;
+  uint32_t id;
+  float inX, inY, outX, outY;   // cubic Bezier handles, absolute paper space
+  bool hasIn, hasOut;
+};
+struct Stroke {
+  uint32_t id, brush, color;
+  float width, opacity, taper;
+  bool closed;
+  std::vector<Point> points;    // anchors, never pixels
+};
 struct Layer  { uint32_t id; std::vector<Stroke> strokes; /* parentId reserved */ };
 struct Document {
   std::vector<Layer> layers;
@@ -518,7 +528,7 @@ struct Document {
 };
 ```
 
-The mesh is a **derived** value: `buildStrokeMesh()` is deterministic, so it is rebuilt, never persisted and never migrated.
+Freehand samples are anchors with no handles, so they render as a polyline. Pen-tool and shape anchors carry handles and render as cubic Bezier curves. The mesh is a **derived** value: `densify()` turns anchors into a polyline and `buildStrokeMesh()` turns that into a pressure-tapered ribbon. Both are deterministic — rebuilt, never persisted, never migrated.
 
 ### 18.3 Forward-compatible slots (reserved, unused in V1)
 
@@ -562,7 +572,11 @@ The registry is the user's turnaround / props folder, indexed by id with crop, a
 - Timing: forced alignment → phoneme timeline → quantised to frames (≈2 frames per syllable at 12 fps).
 - Propagation plugins must **exclude** the mouth layer; it is composited after propagation.
 
-### 18.7 Tool bus
+### 18.7 Brush library (not a raster texture library)
+
+A preset is a bundle of numbers handed to the core: `width, opacity, hardness, taper`. It is **not** document state — the stroke stores its own width/taper — so presets live on the Kotlin edge and the core only sees parameters. 15 presets across `All / Sketch / Ink / Marker / Vector / Airbrush / Fluid`. `hardness` sharpens the fragment-shader edge; `taper` shapes the ribbon ends. No brush image, mask, or alpha texture is stored or sampled anywhere in V1.
+
+### 18.8 Tool bus
 
 ```
 core tools ─┐

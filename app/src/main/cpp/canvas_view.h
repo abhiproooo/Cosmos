@@ -38,6 +38,11 @@ public:
         kToolText = 7,
         kToolShape = 8,
         kToolEyedropper = 9,
+        kToolPen = 10,       // anchor + Bezier handle pen
+        kToolNode = 11,      // edit anchors and handles
+        kToolRect = 12,
+        kToolEllipse = 13,
+        kToolLine = 14,
     };
 
     void onSurfaceCreated(ANativeWindow* window, int width, int height);
@@ -50,7 +55,14 @@ public:
 
     void setTool(int tool);
     void setBrush(float width, float opacity, uint32_t color);
+    void setBrushStyle(float hardness, float taper);
     void setInsets(int top, int bottom);
+
+    /** Ends an open pen path (still vector; becomes an editable stroke). */
+    bool finishPath();
+
+    /** Throws away the anchors collected so far (no document edit). */
+    bool discardPath();
 
     bool undo();
     bool redo();
@@ -58,6 +70,7 @@ public:
     bool deleteSelection();
     bool clearSelection();
     bool hasSelection() const { return !selection_.empty(); }
+    bool hasPendingPath() const { return !pendingPath_.empty(); }
     int strokeCount() const;
     int selectionCount() const { return static_cast<int>(selection_.size()); }
     uint32_t brushColor() const { return brushColor_; }
@@ -102,6 +115,19 @@ private:
     void buildOverlay();
     uint32_t sampleColour(float px, float py) const;
 
+    // True vector tools.
+    void beginPen(float px, float py);
+    void updatePen(float px, float py);
+    void commitPen(bool closed);
+    void beginNodeEdit(float px, float py);
+    void updateNodeEdit(float px, float py);
+    void beginShape(float px, float py);
+    void updateShape(float px, float py);
+    void commitShape();
+    cosmos::Stroke shapeStroke() const;
+    bool hitTestAnchor(float px, float py, size_t& strokeIndex,
+                       size_t& anchorIndex, int& handle) const;
+
     EglCore egl_;
     Renderer renderer_;
     ANativeWindow* window_ = nullptr;
@@ -135,6 +161,37 @@ private:
 
     cosmos::Stroke overlay_;
     bool hasOverlay_ = false;
+
+    enum OverlayKind {
+        kOverlayNone = 0,
+        kOverlayLasso,
+        kOverlaySelection,
+        kOverlayPen,
+        kOverlayShape,
+    };
+    OverlayKind overlayKind_ = kOverlayNone;
+
+    float brushHardness_ = 0.75f;
+    float brushTaper_ = 0.92f;
+
+    // Pen tool: taps add anchors, drag from an anchor pulls Bezier handles.
+    std::vector<cosmos::Point> pendingPath_;
+    float penStartX_ = 0.0f;
+    float penStartY_ = 0.0f;
+    bool penDragging_ = false;
+
+    // Node tool: the anchor/handle currently being edited.
+    size_t nodeStroke_ = 0;
+    size_t nodeAnchor_ = 0;
+    int nodeHandle_ = -1;  // 0 = anchor, 1 = in handle, 2 = out handle
+    bool nodeDragging_ = false;
+
+    // Shape tools: rubber-band preview in paper space.
+    float shapeStartX_ = 0.0f;
+    float shapeStartY_ = 0.0f;
+    float shapeEndX_ = 0.0f;
+    float shapeEndY_ = 0.0f;
+    bool shaping_ = false;
 
     bool panning_ = false;
     float lastX_ = 0.0f;

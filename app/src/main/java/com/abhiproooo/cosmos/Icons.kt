@@ -8,6 +8,7 @@ import android.graphics.RectF
 /** Every glyph the chrome can draw. */
 enum class Icon {
     MOVE, PENCIL, BRUSH, MARKER, ERASER, LASSO, FILL, TEXT, SHAPE, EYEDROPPER,
+    PEN, NODE, RECT, ELLIPSE, LINE,
     UNDO, REDO, FIT, MORE, TRASH, CLOSE, DESELECT, LAYERS, SWATCH,
 }
 
@@ -22,6 +23,11 @@ fun iconFor(tool: Tool): Icon = when (tool) {
     Tool.TEXT -> Icon.TEXT
     Tool.SHAPE -> Icon.SHAPE
     Tool.EYEDROPPER -> Icon.EYEDROPPER
+    Tool.PEN -> Icon.PEN
+    Tool.NODE -> Icon.NODE
+    Tool.RECT -> Icon.RECT
+    Tool.ELLIPSE -> Icon.ELLIPSE
+    Tool.LINE -> Icon.LINE
 }
 
 /**
@@ -198,6 +204,58 @@ object Icons {
                     Theme.dp(4f), Theme.dp(4f), fill,
                 )
                 canvas.restore()
+            }
+
+            Icon.PEN -> {
+                canvas.save()
+                canvas.rotate(-45f, cx, cy)
+                path.moveTo(cx, cy - s * 0.85f)
+                path.lineTo(cx - s * 0.30f, cy + s * 0.10f)
+                path.lineTo(cx, cy + s * 0.85f)
+                path.lineTo(cx + s * 0.30f, cy + s * 0.10f)
+                path.close()
+                canvas.drawPath(path, stroke)
+                canvas.drawCircle(cx, cy + s * 0.10f, s * 0.13f, fill)
+                canvas.restore()
+            }
+
+            Icon.NODE -> {
+                canvas.drawCircle(cx, cy, s * 0.22f, fill)
+                val r = s * 0.72f
+                canvas.drawLine(cx - r, cy, cx + r, cy, stroke)
+                canvas.drawLine(cx, cy - r, cx, cy + r, stroke)
+                canvas.drawCircle(cx - r, cy, s * 0.15f, fill)
+                canvas.drawCircle(cx + r, cy, s * 0.15f, fill)
+                canvas.drawCircle(cx, cy - r, s * 0.15f, fill)
+                canvas.drawCircle(cx, cy + r, s * 0.15f, fill)
+            }
+
+            Icon.RECT -> {
+                canvas.drawRoundRect(
+                    cx - s * 0.80f, cy - s * 0.62f, cx + s * 0.80f, cy + s * 0.62f,
+                    Theme.dp(2f), Theme.dp(2f), stroke,
+                )
+                val r = s * 0.14f
+                canvas.drawCircle(cx - s * 0.80f, cy - s * 0.62f, r, fill)
+                canvas.drawCircle(cx + s * 0.80f, cy - s * 0.62f, r, fill)
+                canvas.drawCircle(cx + s * 0.80f, cy + s * 0.62f, r, fill)
+                canvas.drawCircle(cx - s * 0.80f, cy + s * 0.62f, r, fill)
+            }
+
+            Icon.ELLIPSE -> {
+                val oval = RectF(cx - s * 0.82f, cy - s * 0.62f, cx + s * 0.82f, cy + s * 0.62f)
+                canvas.drawOval(oval, stroke)
+                val r = s * 0.14f
+                canvas.drawCircle(oval.right, cy, r, fill)
+                canvas.drawCircle(cx, oval.top, r, fill)
+                canvas.drawCircle(oval.left, cy, r, fill)
+                canvas.drawCircle(cx, oval.bottom, r, fill)
+            }
+
+            Icon.LINE -> {
+                canvas.drawLine(cx - s * 0.80f, cy + s * 0.55f, cx + s * 0.80f, cy - s * 0.55f, stroke)
+                canvas.drawCircle(cx - s * 0.80f, cy + s * 0.55f, s * 0.16f, fill)
+                canvas.drawCircle(cx + s * 0.80f, cy - s * 0.55f, s * 0.16f, fill)
             }
 
             Icon.UNDO, Icon.REDO -> {

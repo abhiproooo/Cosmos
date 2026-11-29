@@ -42,6 +42,7 @@ V1 must not foreclose V2, but it must not build any of it either. The only reser
 | **L7** | **AI drawing is not in the core.** Image generation, propagation, and lipsync alignment ship as plugins over the bus. |
 | **L8** | **UI targets**: ibis-style floating tool palette + FlipaClip-style timeline. Dark surfaces, one accent (`#F5325B`). |
 | **L9** | **Production budget**: draft preview of 1 min ≤ 30 s; final 1080p of 1 min ≤ 15 min; export of existing art ≤ 30 s. |
+| **L10** | **Vectors all the way down.** Strokes are anchors with stable ids (freehand samples are anchors without handles). The Bezier densifier + ribbon mesh is the only route to geometry; no raster buffer exists in the document. |
 
 ## Stack
 
@@ -79,6 +80,7 @@ Legend: ✅ done · 🚧 in progress · ⏸ awaiting approval · ⬜ not started
 | 1 | Canvas | SurfaceView → EGL → GLES 3.0, 2-finger drag/pinch/rotate | ✅ PASS | Paper on dark desk; 2 fingers drag/pinch/rotate; idle = 0 fps |
 | 1b | Editor shell | FlipaClip-style top bar + collapsible drawer | ✅ PASS | Drawer slides; tool gating works; ⌗ re-fits |
 | 2 | **Vector ink + real chrome** | `Document`/`Stroke`/`Point`, ribbon mesh, pressure, undo/redo, stroke eraser, lasso select+delete, eyedropper, top bar, size/opacity sliders, 7-slot tool row, ibis palette popup | ⏸ | Draw a 5 s scribble: line follows the pen, tapers with pressure, no gaps; Undo/Redo step through strokes; Eraser removes whole strokes; Lasso selects and deletes; sliders change width/opacity live |
+| 2b | **True vector tools + brush library** | anchor/handle `Point`, cubic Bezier densifier, Pen, Edit (node), Rectangle/Ellipse/Line, 15 brush presets with 7 categories, ibis-style floating tool palette + brush sheet | 🚧 | Pen: tap anchors, drag handles, tap first anchor closes, Finish ends open path; Edit: drag anchors/handles; shapes are editable anchors; Brush sheet: pick Dip Pen, thickness/opacity apply live |
 | 3 | Layers | add/rename/hide/lock/opacity/merge/delete, layer panel, image import, dirty-rect cache | ⬜ | 8 layers, hide one → instant, only that layer recomposites |
 | 4 | Frames & timeline | add/duplicate/delete/hold/select/reorder, filmstrip matrix, FPS | ⬜ | 100-frame doc; tap a frame → canvas switches; drag reorders |
 | 5 | Onion skin + playback + audio | prev/next onion, tint, opacity, loop playback, scrub, audio import + waveform | ⬜ | Play at 12 fps; 120 frames in 10 s, no skipped frame; waveform matches audio |
@@ -116,6 +118,9 @@ Nothing on this list may be silently dropped. `✅` = works today, `⏳` = sched
 |---|---|---|
 | Navigation | Move/pan, pinch-zoom, rotate, fit-to-screen, double-tap fit | ✅ |
 | Ink | Pencil, Brush, Marker (pressure + taper) | ✅ 2 |
+| Vector | Pen (anchors + Bezier handles), Edit (move anchors/handles), Finish/discard path | ✅ 2b |
+| Vector shapes | Rectangle, Ellipse, Line — editable anchor/handle geometry, not raster | ✅ 2b |
+| Brush library | 15 presets / 7 categories, floating sheet, thickness + opacity | ✅ 2b |
 | Correct | Eraser (stroke-level), Undo, Redo | ✅ 2 |
 | Select | Lasso select, Delete selection, Deselect | ✅ 2 |
 | Colour | Eyedropper, 8-swatch palette | ✅ 2 |

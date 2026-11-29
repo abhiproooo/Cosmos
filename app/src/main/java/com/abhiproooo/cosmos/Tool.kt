@@ -17,6 +17,12 @@ enum class ToolKind {
     /** One finger samples a colour from the nearest stroke. */
     PICK,
 
+    /** One finger places/edits vector anchors and Bezier handles. */
+    VECTOR,
+
+    /** One finger rubber-bands a vector shape. */
+    SHAPE,
+
     /** Present in the palette, arrives in a later phase. */
     LATER,
 }
@@ -40,10 +46,16 @@ enum class Tool(
     FILL("Fill", 6, ToolKind.LATER),
     TEXT("Text", 7, ToolKind.LATER),
     SHAPE("Shape", 8, ToolKind.LATER),
-    EYEDROPPER("Eyedropper", 9, ToolKind.PICK);
+    EYEDROPPER("Eyedropper", 9, ToolKind.PICK),
+    PEN("Pen", 10, ToolKind.VECTOR, 4f),
+    NODE("Edit", 11, ToolKind.VECTOR),
+    RECT("Rectangle", 12, ToolKind.SHAPE, 4f),
+    ELLIPSE("Ellipse", 13, ToolKind.SHAPE, 4f),
+    LINE("Line", 14, ToolKind.SHAPE, 4f);
 
     val isNavigation: Boolean get() = kind == ToolKind.NAVIGATION
 
     /** True when the size and opacity sliders apply. */
-    val hasSize: Boolean get() = kind == ToolKind.INK || kind == ToolKind.ERASE
+    val hasSize: Boolean get() = kind == ToolKind.INK || kind == ToolKind.ERASE ||
+        kind == ToolKind.VECTOR || kind == ToolKind.SHAPE
 }

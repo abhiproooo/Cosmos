@@ -25,6 +25,9 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     /** Fires after surface setup with the core's status code (0 = ok). */
     var onStatus: ((Int) -> Unit)? = null
 
+    /** Fires after a completed gesture so the chrome can refresh counters. */
+    var onStrokesChanged: (() -> Unit)? = null
+
     private var frameScheduled = false
     private var currentTool: Tool = Tool.PAN
 
@@ -69,6 +72,14 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         requestFrame()
     }
 
+    fun setBrushStyle(hardness: Float, taper: Float) {
+        nativeSetBrushStyle(hardness, taper)
+        requestFrame()
+    }
+
+    /** Ends an open pen path as an editable vector stroke. */
+    fun finishPath(): Boolean = nativeFinishPath().also { if (it) requestFrame() }
+
     fun setInsets(top: Int, bottom: Int) {
         nativeSetInsets(top, bottom)
         requestFrame()
@@ -86,6 +97,12 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
 
     /** 0 = ok, 1 = EGL, 2 = paper shader, 3 = ink shader. */
     fun status(): Int = nativeStatus()
+
+    /** True while the pen is collecting anchors for an open path. */
+    fun hasPendingPath(): Boolean = nativeHasPendingPath()
+
+    /** Discards the anchors collected by the pen so far. */
+    fun discardPath(): Boolean = nativeDiscardPath().also { if (it) requestFrame() }
 
     fun fitToScreen() {
         nativeFit()
@@ -185,6 +202,11 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         }
 
         if (changed) requestFrame()
+        if (event.actionMasked == MotionEvent.ACTION_UP ||
+            event.actionMasked == MotionEvent.ACTION_CANCEL
+        ) {
+            onStrokesChanged?.invoke()
+        }
         return true
     }
 
@@ -198,6 +220,7 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     ): Boolean
     private external fun nativeSetTool(tool: Int)
     private external fun nativeSetBrush(width: Float, opacity: Float, color: Int)
+    private external fun nativeSetBrushStyle(hardness: Float, taper: Float)
     private external fun nativeSetInsets(top: Int, bottom: Int)
     private external fun nativeUndo(): Boolean
     private external fun nativeRedo(): Boolean
@@ -208,6 +231,9 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     private external fun nativeSelectionCount(): Int
     private external fun nativeBrushColor(): Int
     private external fun nativeStatus(): Int
+    private external fun nativeFinishPath(): Boolean
+    private external fun nativeHasPendingPath(): Boolean
+    private external fun nativeDiscardPath(): Boolean
     private external fun nativeFit()
     private external fun nativeDraw()
 

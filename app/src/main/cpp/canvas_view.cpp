@@ -136,14 +136,20 @@ void CanvasView::onSurfaceDestroyed() {
 }
 
 void CanvasView::setTool(int tool) {
+    if (tool_ != tool && tool_ == kToolPen && pendingPath_.size() >= 2) {
+        // Leaving the pen finishes the path as an editable vector stroke.
+        commitPen(false);
+    }
     tool_ = tool;
     navigationTool_ = (tool == kToolPan);
     if (!navigationTool_) {
         panning_ = false;
     }
     cancelToolGesture();
+    nodeDragging_ = false;
     if (navigationTool_) {
         selection_.clear();
+        overlayKind_ = kOverlayNone;
         buildOverlay();
     }
 }
@@ -154,15 +160,30 @@ void CanvasView::setBrush(float width, float opacity, uint32_t color) {
     brushColor_ = color;
 }
 
+void CanvasView::setBrushStyle(float hardness, float taper) {
+    brushHardness_ = std::clamp(hardness, 0.0f, 1.0f);
+    brushTaper_ = std::clamp(taper, 0.0f, 1.0f);
+    renderer_.setHardness(brushHardness_);
+}
+
 void CanvasView::setInsets(int top, int bottom) {
     if (top == insetTop_ && bottom == insetBottom_) {
         return;
     }
+    const int previousBottom = insetBottom_;
     insetTop_ = top;
     insetBottom_ = bottom;
-    if (ready_) {
-        fitToScreen();
+    if (!ready_ || width_ <= 0 || height_ <= 0) {
+        return;
     }
+    if (!fitted_) {
+        fitToScreen();
+        return;
+    }
+    // A panel opening or closing must not reset the user's zoom. Shift the
+    // centre by half the change so the visible area stays put.
+    camera_.centerY += static_cast<float>(bottom - previousBottom) * 0.5f;
+    clampCamera();
 }
 
 bool CanvasView::onTouch(int action, int pointerCount,
@@ -400,6 +421,7 @@ bool CanvasView::beginToolGesture(float sx, float sy, float pressure) {
         case kToolLasso:
             toolGesture_ = true;
             lassoing_ = true;
+            overlayKind_ = kOverlayLasso;
             lassoPath_.clear();
             selection_.clear();
             lassoPath_.push_back({px, py, 1.0f, 0});
@@ -414,6 +436,23 @@ bool CanvasView::beginToolGesture(float sx, float sy, float pressure) {
             toolGesture_ = false;
             return false;
         }
+
+        case kToolPen:
+            toolGesture_ = true;
+            beginPen(px, py);
+            return true;
+
+        case kToolNode:
+            toolGesture_ = true;
+            beginNodeEdit(px, py);
+            return true;
+
+        case kToolRect:
+        case kToolEllipse:
+        case kToolLine:
+            toolGesture_ = true;
+            beginShape(px, py);
+            return true;
 
         default:
             toolGesture_ = false;
@@ -445,6 +484,18 @@ bool CanvasView::continueToolGesture(float sx, float sy, float pressure) {
         buildOverlay();
         return true;
     }
+    if (penDragging_) {
+        updatePen(px, py);
+        return true;
+    }
+    if (nodeDragging_) {
+        updateNodeEdit(px, py);
+        return true;
+    }
+    if (shaping_) {
+        updateShape(px, py);
+        return true;
+    }
     return false;
 }
 
@@ -464,7 +515,21 @@ bool CanvasView::endToolGesture() {
         lassoing_ = false;
         updateLassoSelection();
         lassoPath_.clear();
+        overlayKind_ = selection_.empty() ? kOverlayNone : kOverlaySelection;
         buildOverlay();
+        changed = true;
+    }
+    if (penDragging_) {
+        // A drag finished a handle; the path stays open for the next anchor.
+        penDragging_ = false;
+        changed = true;
+    }
+    if (nodeDragging_) {
+        nodeDragging_ = false;
+        changed = true;
+    }
+    if (shaping_) {
+        commitShape();
         changed = true;
     }
 
@@ -479,6 +544,9 @@ void CanvasView::cancelToolGesture() {
     eraserPath_.clear();
     lassoing_ = false;
     lassoPath_.clear();
+    penDragging_ = false;
+    nodeDragging_ = false;
+    shaping_ = false;
     toolGesture_ = false;
     buildOverlay();
 }
@@ -560,6 +628,7 @@ void CanvasView::eraseAlong(float px, float py) {
 
 void CanvasView::updateLassoSelection() {
     selection_.clear();
+    overlayKind_ = kOverlayNone;
     if (lassoPath_.size() < 3) {
         return;
     }
@@ -579,6 +648,9 @@ void CanvasView::updateLassoSelection() {
             selection_.push_back(stroke.id);
         }
     }
+    if (!selection_.empty()) {
+        overlayKind_ = kOverlaySelection;
+    }
 }
 
 void CanvasView::buildOverlay() {
@@ -587,7 +659,21 @@ void CanvasView::buildOverlay() {
     overlay_.color = kAccentColour;
     overlay_.width = 2.2f / std::max(camera_.scale, 0.02f);
     overlay_.opacity = 1.0f;
+    overlay_.closed = false;
 
+    if (overlayKind_ == kOverlayShape && shaping_) {
+        overlay_ = shapeStroke();
+        overlay_.color = kAccentColour;
+        overlay_.width = 2.2f / std::max(camera_.scale, 0.02f);
+        overlay_.opacity = 0.9f;
+        hasOverlay_ = true;
+        return;
+    }
+    if (overlayKind_ == kOverlayPen && !pendingPath_.empty()) {
+        overlay_.points = pendingPath_;
+        hasOverlay_ = true;
+        return;
+    }
     if (lassoing_ && lassoPath_.size() >= 2) {
         overlay_.points = lassoPath_;
         hasOverlay_ = true;
@@ -661,16 +747,304 @@ uint32_t CanvasView::sampleColour(float px, float py) const {
     return best;
 }
 
+// ------------------------------------------------------------ vector paths
+
+void CanvasView::beginPen(float px, float py) {
+    const float radius = 24.0f / std::max(camera_.scale, 0.02f);
+    if (pendingPath_.size() >= 3 &&
+        std::hypot(px - pendingPath_.front().x, py - pendingPath_.front().y) <= radius) {
+        commitPen(true);
+        return;
+    }
+
+    cosmos::Point point;
+    point.x = px;
+    point.y = py;
+    point.pressure = 1.0f;
+    point.id = document_.newId();
+    pendingPath_.push_back(point);
+    penStartX_ = px;
+    penStartY_ = py;
+    penDragging_ = true;
+    overlayKind_ = kOverlayPen;
+    buildOverlay();
+}
+
+void CanvasView::updatePen(float px, float py) {
+    if (pendingPath_.empty()) {
+        return;
+    }
+    cosmos::Point& anchor = pendingPath_.back();
+    const float dx = px - anchor.x;
+    const float dy = py - anchor.y;
+    const float threshold = 4.0f / std::max(camera_.scale, 0.02f);
+    if (dx * dx + dy * dy < threshold * threshold) {
+        return;
+    }
+    // A drag pulls a smooth handle; the incoming handle mirrors it so the
+    // tangent is continuous at the anchor.
+    anchor.hasOut = true;
+    anchor.outX = px;
+    anchor.outY = py;
+    anchor.hasIn = true;
+    anchor.inX = anchor.x - dx;
+    anchor.inY = anchor.y - dy;
+    buildOverlay();
+}
+
+void CanvasView::commitPen(bool closed) {
+    if (pendingPath_.size() < 2) {
+        pendingPath_.clear();
+        overlayKind_ = kOverlayNone;
+        buildOverlay();
+        return;
+    }
+
+    cosmos::Stroke stroke;
+    stroke.id = document_.newId();
+    stroke.brush = kToolPen;
+    stroke.color = brushColor_;
+    stroke.width = brushWidth_;
+    stroke.opacity = brushOpacity_;
+    stroke.taper = brushTaper_;
+    stroke.closed = closed;
+    stroke.points = pendingPath_;
+
+    document_.beginEdit();
+    document_.activeLayer().strokes.push_back(stroke);
+    pendingPath_.clear();
+    overlayKind_ = kOverlayNone;
+    buildOverlay();
+}
+
+bool CanvasView::finishPath() {
+    if (pendingPath_.empty()) {
+        return false;
+    }
+    commitPen(false);
+    return true;
+}
+
+bool CanvasView::discardPath() {
+    if (pendingPath_.empty()) {
+        return false;
+    }
+    pendingPath_.clear();
+    overlayKind_ = kOverlayNone;
+    buildOverlay();
+    return true;
+}
+
+bool CanvasView::hitTestAnchor(float px, float py, size_t& strokeIndex,
+                               size_t& anchorIndex, int& handle) const {
+    const float radius = 26.0f / std::max(camera_.scale, 0.02f);
+    float best = radius * radius;
+    bool found = false;
+    const auto& strokes = document_.activeLayer().strokes;
+
+    for (size_t s = 0; s < strokes.size(); ++s) {
+        for (size_t a = 0; a < strokes[s].points.size(); ++a) {
+            const cosmos::Point& point = strokes[s].points[a];
+            auto test = [&](float hx, float hy, int which) {
+                const float dx = hx - px;
+                const float dy = hy - py;
+                const float distance = dx * dx + dy * dy;
+                if (distance < best) {
+                    best = distance;
+                    strokeIndex = s;
+                    anchorIndex = a;
+                    handle = which;
+                    found = true;
+                }
+            };
+            test(point.x, point.y, 0);
+            if (point.hasIn) {
+                test(point.inX, point.inY, 1);
+            }
+            if (point.hasOut) {
+                test(point.outX, point.outY, 2);
+            }
+        }
+    }
+    return found;
+}
+
+void CanvasView::beginNodeEdit(float px, float py) {
+    size_t strokeIndex = 0;
+    size_t anchorIndex = 0;
+    int handle = -1;
+    if (hitTestAnchor(px, py, strokeIndex, anchorIndex, handle)) {
+        nodeStroke_ = strokeIndex;
+        nodeAnchor_ = anchorIndex;
+        nodeHandle_ = handle;
+        nodeDragging_ = true;
+        document_.beginEdit();
+        return;
+    }
+
+    // No anchor: select a stroke by its geometry instead.
+    const float radius = 24.0f / std::max(camera_.scale, 0.02f);
+    const auto& strokes = document_.activeLayer().strokes;
+    for (size_t s = strokes.size(); s > 0; --s) {
+        const auto& points = strokes[s - 1].points;
+        for (size_t p = 0; p + 1 < points.size(); ++p) {
+            if (distanceToSegment(px, py, points[p], points[p + 1]) <= radius) {
+                selection_.clear();
+                selection_.push_back(strokes[s - 1].id);
+                overlayKind_ = kOverlaySelection;
+                buildOverlay();
+                return;
+            }
+        }
+    }
+    selection_.clear();
+    overlayKind_ = kOverlayNone;
+    buildOverlay();
+}
+
+void CanvasView::updateNodeEdit(float px, float py) {
+    const auto& strokes = document_.activeLayer().strokes;
+    if (nodeStroke_ >= strokes.size()) {
+        return;
+    }
+    auto& points = document_.activeLayer().strokes[nodeStroke_].points;
+    if (nodeAnchor_ >= points.size()) {
+        return;
+    }
+    cosmos::Point& point = points[nodeAnchor_];
+    if (nodeHandle_ == 0) {
+        const float dx = px - point.x;
+        const float dy = py - point.y;
+        point.x = px;
+        point.y = py;
+        if (point.hasIn) {
+            point.inX += dx;
+            point.inY += dy;
+        }
+        if (point.hasOut) {
+            point.outX += dx;
+            point.outY += dy;
+        }
+    } else if (nodeHandle_ == 1) {
+        point.hasIn = true;
+        point.inX = px;
+        point.inY = py;
+    } else if (nodeHandle_ == 2) {
+        point.hasOut = true;
+        point.outX = px;
+        point.outY = py;
+    }
+    buildOverlay();
+}
+
+void CanvasView::beginShape(float px, float py) {
+    shapeStartX_ = px;
+    shapeStartY_ = py;
+    shapeEndX_ = px;
+    shapeEndY_ = py;
+    shaping_ = true;
+    overlayKind_ = kOverlayShape;
+    buildOverlay();
+}
+
+void CanvasView::updateShape(float px, float py) {
+    shapeEndX_ = px;
+    shapeEndY_ = py;
+    buildOverlay();
+}
+
+cosmos::Stroke CanvasView::shapeStroke() const {
+    cosmos::Stroke stroke;
+    stroke.brush = static_cast<uint32_t>(tool_);
+    stroke.color = brushColor_;
+    stroke.width = brushWidth_;
+    stroke.opacity = brushOpacity_;
+    stroke.taper = brushTaper_;
+
+    auto add = [&](float x, float y, bool hasIn = false, float inX = 0.0f, float inY = 0.0f,
+                   bool hasOut = false, float outX = 0.0f, float outY = 0.0f) {
+        cosmos::Point point;
+        point.x = x;
+        point.y = y;
+        point.pressure = 1.0f;
+        point.hasIn = hasIn;
+        point.inX = inX;
+        point.inY = inY;
+        point.hasOut = hasOut;
+        point.outX = outX;
+        point.outY = outY;
+        stroke.points.push_back(point);
+    };
+
+    const float left = std::min(shapeStartX_, shapeEndX_);
+    const float right = std::max(shapeStartX_, shapeEndX_);
+    const float top = std::min(shapeStartY_, shapeEndY_);
+    const float bottom = std::max(shapeStartY_, shapeEndY_);
+
+    if (tool_ == kToolLine) {
+        add(shapeStartX_, shapeStartY_);
+        add(shapeEndX_, shapeEndY_);
+        return stroke;
+    }
+
+    stroke.closed = true;
+    if (tool_ == kToolRect) {
+        add(left, top);
+        add(right, top);
+        add(right, bottom);
+        add(left, bottom);
+        return stroke;
+    }
+
+    // Ellipse: four anchors with kappa handles, true cubic Bezier arcs.
+    constexpr float kKappa = 0.5522847498f;
+    const float cx = (left + right) * 0.5f;
+    const float cy = (top + bottom) * 0.5f;
+    const float rx = (right - left) * 0.5f;
+    const float ry = (bottom - top) * 0.5f;
+    add(cx + rx, cy, true, cx + rx, cy + kKappa * ry,
+        true, cx + rx, cy - kKappa * ry);
+    add(cx, cy - ry, true, cx + kKappa * rx, cy - ry,
+        true, cx - kKappa * rx, cy - ry);
+    add(cx - rx, cy, true, cx - rx, cy - kKappa * ry,
+        true, cx - rx, cy + kKappa * ry);
+    add(cx, cy + ry, true, cx - kKappa * rx, cy + ry,
+        true, cx + kKappa * rx, cy + ry);
+    return stroke;
+}
+
+void CanvasView::commitShape() {
+    shaping_ = false;
+    const float dx = shapeEndX_ - shapeStartX_;
+    const float dy = shapeEndY_ - shapeStartY_;
+    overlayKind_ = kOverlayNone;
+    if (dx * dx + dy * dy < 16.0f) {
+        buildOverlay();
+        return;
+    }
+
+    cosmos::Stroke stroke = shapeStroke();
+    stroke.id = document_.newId();
+    for (auto& point : stroke.points) {
+        point.id = document_.newId();
+    }
+    document_.beginEdit();
+    document_.activeLayer().strokes.push_back(stroke);
+    buildOverlay();
+}
+
 // -------------------------------------------------------------------- commands
 
 bool CanvasView::undo() {
     selection_.clear();
+    overlayKind_ = kOverlayNone;
     buildOverlay();
     return document_.undo();
 }
 
 bool CanvasView::redo() {
     selection_.clear();
+    overlayKind_ = kOverlayNone;
     buildOverlay();
     return document_.redo();
 }
@@ -678,6 +1052,7 @@ bool CanvasView::redo() {
 bool CanvasView::clearAll() {
     document_.clearAll();
     selection_.clear();
+    overlayKind_ = kOverlayNone;
     buildOverlay();
     return true;
 }
@@ -700,6 +1075,7 @@ bool CanvasView::deleteSelection() {
                        }),
         strokes.end());
     selection_.clear();
+    overlayKind_ = kOverlayNone;
     buildOverlay();
     return true;
 }
@@ -709,6 +1085,7 @@ bool CanvasView::clearSelection() {
         return false;
     }
     selection_.clear();
+    overlayKind_ = kOverlayNone;
     buildOverlay();
     return true;
 }

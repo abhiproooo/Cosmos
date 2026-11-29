@@ -101,6 +101,7 @@ precision highp float;
 in vec2 vOffset;
 
 uniform vec4 uColor;
+uniform float uHardness;
 
 out vec4 fragColor;
 
@@ -110,8 +111,8 @@ void main() {
     if (halfWidth <= 0.0001) {
         discard;
     }
-    // ~1 screen pixel of anti-aliasing, derived from the interpolated offset.
-    float aa = max(fwidth(distance), 0.0001);
+    // ~1 screen pixel of anti-aliasing; hardness sharpens or softens it.
+    float aa = max(fwidth(distance) * (1.55 - 0.95 * uHardness), 0.0001);
     float alpha = 1.0 - smoothstep(halfWidth - aa, halfWidth + aa, distance);
     if (alpha <= 0.002) {
         discard;
@@ -203,6 +204,7 @@ bool Renderer::init() {
         iuCenter_ = glGetUniformLocation(inkProgram_, "uCenter");
         iuScreen_ = glGetUniformLocation(inkProgram_, "uScreen");
         iuColor_ = glGetUniformLocation(inkProgram_, "uColor");
+        iuHardness_ = glGetUniformLocation(inkProgram_, "uHardness");
     }
 
     // Unit quad in [0,1]^2, drawn as a triangle strip.
@@ -323,6 +325,7 @@ void Renderer::drawInk(const cosmos::Document& document,
 
     glUseProgram(inkProgram_);
     glUniform2f(iuPaperSize_, paperWidth, paperHeight);
+    glUniform1f(iuHardness_, hardness_);
     glUniform1f(iuScale_, scale);
     glUniform1f(iuAngle_, angle);
     glUniform2f(iuCenter_, centerX, centerY);

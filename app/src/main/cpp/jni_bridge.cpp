@@ -58,6 +58,12 @@ Java_com_abhiproooo_cosmos_CanvasView_nativeSetBrush(JNIEnv* /*env*/, jobject /*
 }
 
 JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSetBrushStyle(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                          jfloat hardness, jfloat taper) {
+    gCanvas.setBrushStyle(hardness, taper);
+}
+
+JNIEXPORT void JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeSetInsets(JNIEnv* /*env*/, jobject /*thiz*/,
                                                       jint top, jint bottom) {
     gCanvas.setInsets(static_cast<int>(top), static_cast<int>(bottom));
@@ -111,6 +117,21 @@ Java_com_abhiproooo_cosmos_CanvasView_nativeStatus(JNIEnv* /*env*/, jobject /*th
 JNIEXPORT void JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeFit(JNIEnv* /*env*/, jobject /*thiz*/) {
     gCanvas.fitToScreen();
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeFinishPath(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return gCanvas.finishPath() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeHasPendingPath(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return gCanvas.hasPendingPath() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeDiscardPath(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return gCanvas.discardPath() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL

@@ -29,6 +29,13 @@ class MainActivity : Activity() {
         chrome.onBrushChanged = { width, opacity, color ->
             canvasView.setBrush(width, opacity, color)
         }
+        chrome.onBrushStyleChanged = { hardness, taper ->
+            canvasView.setBrushStyle(hardness, taper)
+        }
+        chrome.onFinishPath = {
+            canvasView.finishPath()
+            syncState()
+        }
         chrome.onUndo = {
             canvasView.undo()
             syncState()
@@ -43,16 +50,25 @@ class MainActivity : Activity() {
             syncState()
         }
         chrome.onDeleteSelection = {
-            canvasView.deleteSelection()
+            if (canvasView.hasPendingPath()) {
+                canvasView.discardPath()
+            } else {
+                canvasView.deleteSelection()
+            }
             syncState()
         }
         chrome.onDeselect = {
-            canvasView.clearSelection()
+            if (canvasView.hasPendingPath()) {
+                canvasView.finishPath()
+            } else {
+                canvasView.clearSelection()
+            }
             syncState()
         }
         chrome.onInsetsChanged = { top, bottom -> canvasView.setInsets(top, bottom) }
         canvasView.onColorPicked = { color -> chrome.setColor(color) }
         canvasView.onStatus = { code -> chrome.setGlStatus(code) }
+        canvasView.onStrokesChanged = { syncState() }
 
         val root = FrameLayout(this)
         root.addView(
@@ -73,12 +89,14 @@ class MainActivity : Activity() {
 
         canvasView.setTool(chrome.activeTool)
         canvasView.setBrush(chrome.brushWidth, chrome.brushOpacity, chrome.brushColor)
+        canvasView.setBrushStyle(chrome.brushHardness, chrome.brushTaper)
         syncState()
     }
 
     private fun syncState() {
         chrome.setStrokeCount(canvasView.strokeCount())
         chrome.setSelectionCount(canvasView.selectionCount())
+        chrome.setPenPathOpen(canvasView.hasPendingPath())
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
