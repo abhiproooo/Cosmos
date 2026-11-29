@@ -496,6 +496,16 @@ bool CanvasView::beginToolGesture(float sx, float sy, float pressure) {
             toolGesture_ = false;
             return addPointAt(px, py);
 
+        case kToolTransform:
+            toolGesture_ = true;
+            beginTransformStroke(px, py);
+            return true;
+
+        case kToolCurvature:
+            toolGesture_ = true;
+            beginCurvature(px, py);
+            return true;
+
         case kToolPen:
             toolGesture_ = true;
             beginPen(px, py);
@@ -555,6 +565,14 @@ bool CanvasView::continueToolGesture(float sx, float sy, float pressure) {
         updateShape(px, py);
         return true;
     }
+    if (editingStroke_ && tool_ == kToolTransform) {
+        updateTransformStroke(px, py);
+        return true;
+    }
+    if (editingStroke_ && tool_ == kToolCurvature) {
+        updateCurvature(px, py);
+        return true;
+    }
     return false;
 }
 
@@ -589,6 +607,10 @@ bool CanvasView::endToolGesture() {
     }
     if (shaping_) {
         commitShape();
+        changed = true;
+    }
+    if (editingStroke_) {
+        editingStroke_ = false;
         changed = true;
     }
 
@@ -677,6 +699,61 @@ void CanvasView::commitStroke() {
     activeStroke_.points.clear();
 }
 
+void CanvasView::cutStrokeAt(size_t index, float px, float py, float radius) {
+    auto& strokes = document_.activeLayer().strokes;
+    if (index >= strokes.size()) {
+        return;
+    }
+    const cosmos::Stroke source = strokes[index];
+    const size_t count = source.points.size();
+    if (count < 2) {
+        return;
+    }
+
+    std::vector<bool> cut(count, false);
+    for (size_t i = 0; i < count; ++i) {
+        if (std::hypot(source.points[i].x - px, source.points[i].y - py) <= radius) {
+            cut[i] = true;
+        }
+    }
+    bool any = false;
+    for (bool c : cut) {
+        any = any || c;
+    }
+    if (!any) {
+        return;
+    }
+
+    std::vector<cosmos::Stroke> pieces;
+    auto pushRun = [&](size_t first, size_t last) {
+        if (last <= first) {
+            return;
+        }
+        cosmos::Stroke piece = source;
+        piece.id = 0;
+        piece.closed = false;
+        piece.filled = false;
+        piece.points.assign(source.points.begin() + static_cast<long>(first),
+                            source.points.begin() + static_cast<long>(last + 1));
+        pieces.push_back(piece);
+    };
+
+    size_t first = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (cut[i]) {
+            pushRun(first, i - 1);
+            first = i + 1;
+        }
+    }
+    pushRun(first, count - 1);
+
+    strokes.erase(strokes.begin() + static_cast<long>(index));
+    for (auto& piece : pieces) {
+        piece.id = document_.newId();
+        strokes.push_back(piece);
+    }
+}
+
 void CanvasView::eraseAlong(float px, float py) {
     const float radius = std::max(brushWidth_ * 0.5f, 4.0f);
     auto& strokes = document_.activeLayer().strokes;
@@ -707,8 +784,9 @@ void CanvasView::eraseAlong(float px, float py) {
         document_.beginEdit();
         eraseEdited_ = true;
     }
+    // SS Eraser+ cuts a shape into pieces instead of deleting the whole stroke.
     for (auto it = hits.rbegin(); it != hits.rend(); ++it) {
-        strokes.erase(strokes.begin() + static_cast<long>(*it));
+        cutStrokeAt(*it, px, py, radius);
     }
 }
 
@@ -897,6 +975,148 @@ bool CanvasView::addPointAt(float px, float py) {
     strokes[bestStroke].points.insert(
         strokes[bestStroke].points.begin() + static_cast<long>(bestSegment) + 1, point);
     return true;
+}
+
+bool CanvasView::hitTestStroke(float px, float py, size_t& index) const {
+    const float radius = 24.0f / std::max(camera_.scale, 0.02f);
+    const auto& strokes = document_.activeLayer().strokes;
+    float best = radius;
+    bool found = false;
+    for (size_t i = strokes.size(); i > 0; --i) {
+        const auto& points = strokes[i - 1].points;
+        const size_t count = strokes[i - 1].closed ? points.size() : points.size() - 1;
+        for (size_t p = 0; p < count && p + 1 < points.size(); ++p) {
+            const float d = distanceToSegment(px, py, points[p], points[(p + 1) % points.size()]);
+            if (d < best) {
+                best = d;
+                index = i - 1;
+                found = true;
+            }
+        }
+    }
+    return found;
+}
+
+void CanvasView::beginTransformStroke(float px, float py) {
+    size_t index = 0;
+    if (!hitTestStroke(px, py, index)) {
+        editingStroke_ = false;
+        return;
+    }
+    editStroke_ = index;
+    editSource_ = document_.activeLayer().strokes[index].points;
+    editStartX_ = px;
+    editStartY_ = py;
+    editingStroke_ = true;
+    document_.beginEdit();
+}
+
+void CanvasView::updateTransformStroke(float px, float py) {
+    if (!editingStroke_) {
+        return;
+    }
+    auto& strokes = document_.activeLayer().strokes;
+    if (editStroke_ >= strokes.size()) {
+        return;
+    }
+    auto& points = strokes[editStroke_].points;
+    float cx = 0.0f;
+    float cy = 0.0f;
+    for (const auto& p : editSource_) {
+        cx += p.x;
+        cy += p.y;
+    }
+    if (!editSource_.empty()) {
+        cx /= static_cast<float>(editSource_.size());
+        cy /= static_cast<float>(editSource_.size());
+    }
+
+    const float dx = px - editStartX_;
+    const float dy = py - editStartY_;
+    if (transformMode_ == 0) {
+        for (size_t i = 0; i < points.size() && i < editSource_.size(); ++i) {
+            points[i].x = editSource_[i].x + dx;
+            points[i].y = editSource_[i].y + dy;
+        }
+    } else if (transformMode_ == 1) {
+        const float factor = std::clamp(1.0f + (dx + dy) * camera_.scale / 200.0f, 0.1f, 10.0f);
+        for (size_t i = 0; i < points.size() && i < editSource_.size(); ++i) {
+            points[i].x = cx + (editSource_[i].x - cx) * factor;
+            points[i].y = cy + (editSource_[i].y - cy) * factor;
+        }
+    } else {
+        const float angle = dx * 0.01f;
+        const float c = std::cos(angle);
+        const float s = std::sin(angle);
+        for (size_t i = 0; i < points.size() && i < editSource_.size(); ++i) {
+            const float ox = editSource_[i].x - cx;
+            const float oy = editSource_[i].y - cy;
+            points[i].x = cx + ox * c - oy * s;
+            points[i].y = cy + ox * s + oy * c;
+        }
+    }
+    buildOverlay();
+}
+
+void CanvasView::beginCurvature(float px, float py) {
+    size_t index = 0;
+    if (!hitTestStroke(px, py, index)) {
+        editingStroke_ = false;
+        return;
+    }
+    editStroke_ = index;
+    editSource_ = document_.activeLayer().strokes[index].points;
+    editStartX_ = px;
+    editStartY_ = py;
+    editingStroke_ = true;
+    document_.beginEdit();
+}
+
+void CanvasView::updateCurvature(float px, float py) {
+    if (!editingStroke_) {
+        return;
+    }
+    auto& strokes = document_.activeLayer().strokes;
+    if (editStroke_ >= strokes.size()) {
+        return;
+    }
+    auto& points = strokes[editStroke_].points;
+    const float delta = px - editStartX_;
+    const float factor = std::clamp(std::exp(delta * 0.01f * camera_.scale), 0.2f, 5.0f);
+
+    for (size_t i = 0; i < points.size() && i < editSource_.size(); ++i) {
+        cosmos::Point& point = points[i];
+        const cosmos::Point& source = editSource_[i];
+        cosmos::Point dirPoint = source;
+        if (!source.hasIn && !source.hasOut) {
+            // Give a corner a smooth handle pair first, along its local tangent.
+            const cosmos::Point& prev = editSource_[i == 0 ? 0 : i - 1];
+            const cosmos::Point& next = editSource_[i + 1 >= editSource_.size() ? i : i + 1];
+            float tx = next.x - prev.x;
+            float ty = next.y - prev.y;
+            const float len = std::max(std::sqrt(tx * tx + ty * ty), 0.001f);
+            tx /= len;
+            ty /= len;
+            const float length = std::min(40.0f, len * 0.3f);
+            dirPoint.outX = dirPoint.x + tx * length;
+            dirPoint.outY = dirPoint.y + ty * length;
+            dirPoint.inX = dirPoint.x - tx * length;
+            dirPoint.inY = dirPoint.y - ty * length;
+            dirPoint.hasIn = true;
+            dirPoint.hasOut = true;
+        }
+        if (dirPoint.hasIn) {
+            point.hasIn = true;
+            point.inX = point.x + (dirPoint.inX - source.x) * factor;
+            point.inY = point.y + (dirPoint.inY - source.y) * factor;
+        }
+        if (dirPoint.hasOut) {
+            point.hasOut = true;
+            point.outX = point.x + (dirPoint.outX - source.x) * factor;
+            point.outY = point.y + (dirPoint.outY - source.y) * factor;
+        }
+    }
+    buildOverlay();
 }
 
 // ------------------------------------------------------------ vector paths

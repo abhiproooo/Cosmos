@@ -39,6 +39,7 @@ class MainActivity : Activity() {
         chrome.onFillColorChanged = { color -> canvasView.setFillColor(color) }
         chrome.onShowPointsChanged = { show -> canvasView.setShowPoints(show) }
         chrome.onStrokeEnabledChanged = { on -> canvasView.setStrokeEnabled(on) }
+        chrome.onTransformModeChanged = { mode -> canvasView.setTransformMode(mode) }
         chrome.onFinishPath = {
             canvasView.finishPath()
             syncState()

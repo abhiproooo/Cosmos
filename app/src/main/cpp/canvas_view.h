@@ -2,6 +2,7 @@
 
 #include <android/native_window.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 
@@ -44,6 +45,8 @@ public:
         kToolEllipse = 13,
         kToolLine = 14,
         kToolPoint = 15,     // insert an anchor on an existing path
+        kToolTransform = 16, // move/scale/rotate selected points
+        kToolCurvature = 17, // drag to change handle length
     };
 
     void onSurfaceCreated(ANativeWindow* window, int width, int height);
@@ -59,6 +62,9 @@ public:
     void setBrushStyle(float hardness, float taper);
     void setFillColor(uint32_t color) { brushFillColor_ = color; }
     void setStrokeEnabled(bool on) { strokeEnabled_ = on; }
+
+    /** Transform tool mode: 0 = move, 1 = scale, 2 = rotate. */
+    void setTransformMode(int mode) { transformMode_ = std::clamp(mode, 0, 2); }
     void setShowPoints(bool show) { showPoints_ = show; }
 
     /** All brush tuning in one call, so the UI can apply presets atomically. */
@@ -127,6 +133,12 @@ private:
     uint32_t sampleColour(float px, float py) const;
     bool fillAt(float px, float py);
     bool addPointAt(float px, float py);
+    bool hitTestStroke(float px, float py, size_t& index) const;
+    void beginTransformStroke(float px, float py);
+    void updateTransformStroke(float px, float py);
+    void beginCurvature(float px, float py);
+    void updateCurvature(float px, float py);
+    void cutStrokeAt(size_t index, float px, float py, float radius);
 
     // True vector tools.
     void beginPen(float px, float py);
@@ -190,6 +202,7 @@ private:
     float brushTaper_ = 0.92f;
     uint32_t brushFillColor_ = 0x88F5325Bu;
     bool strokeEnabled_ = true;
+    int transformMode_ = 0;
     bool showPoints_ = true;
     std::vector<cosmos::InkVertex> anchorVerts_;
 
@@ -221,6 +234,13 @@ private:
     size_t nodeAnchor_ = 0;
     int nodeHandle_ = -1;  // 0 = anchor, 1 = in handle, 2 = out handle
     bool nodeDragging_ = false;
+
+    // Transform / curvature gesture state.
+    size_t editStroke_ = 0;
+    bool editingStroke_ = false;
+    float editStartX_ = 0.0f;
+    float editStartY_ = 0.0f;
+    std::vector<cosmos::Point> editSource_;
 
     // Shape tools: rubber-band preview in paper space.
     float shapeStartX_ = 0.0f;

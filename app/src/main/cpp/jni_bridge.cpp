@@ -70,6 +70,12 @@ Java_com_abhiproooo_cosmos_CanvasView_nativeSetFillColor(JNIEnv* /*env*/, jobjec
 }
 
 JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSetTransformMode(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                             jint mode) {
+    gCanvas.setTransformMode(static_cast<int>(mode));
+}
+
+JNIEXPORT void JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeSetStrokeEnabled(JNIEnv* /*env*/, jobject /*thiz*/,
                                                              jboolean on) {
     gCanvas.setStrokeEnabled(on == JNI_TRUE);

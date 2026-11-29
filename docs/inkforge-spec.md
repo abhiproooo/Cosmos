@@ -795,3 +795,9 @@ Checked against `from_mohoscripts/` (behaviour only; no code copied).
 | Eraser | `LM_Eraser` | Deletes whole strokes | Moho cuts parts out of a selected shape |
 | Select / Edit points | `AE_TransformPoints`, `LK_SelectPoints`, `AE_Curvature` | Move anchors and handles; lasso selects whole strokes by centroid | No point selection, curvature drag, magnet, shear/bend/noise |
 | Workspace | Moho manual | Two-finger pan/pinch/rotate, fit-to-screen, double-tap fit | No dedicated zoom/rotate/orbit tools |
+
+### 21.5 Tools added in Phase 2i
+
+- **Transform** (`AE_TransformPoints`): move / scale / rotate the points of the stroke under the finger, about its centroid. One undo step per gesture.
+- **Curvature** (`MP_Curvature`, `AE_Curvature`): horizontal drag multiplies the Bézier handle lengths; corner points first gain smooth handles, so the tool works on freehand ink too.
+- **Eraser+** (`LM_Eraser`, `HS_SplitSegment`): erasing cuts a stroke into separate vector pieces with new stable ids instead of deleting the whole stroke. Empty pieces are dropped.

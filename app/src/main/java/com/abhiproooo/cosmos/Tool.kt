@@ -56,6 +56,8 @@ enum class Tool(
     ELLIPSE("Ellipse", 13, ToolKind.SHAPE, 4f),
     LINE("Line", 14, ToolKind.SHAPE, 4f),
     POINT("Add Point", 15, ToolKind.VECTOR),
+    TRANSFORM("Transform", 16, ToolKind.VECTOR),
+    CURVATURE("Curvature", 17, ToolKind.VECTOR),
     ;
 
     val isNavigation: Boolean get() = kind == ToolKind.NAVIGATION

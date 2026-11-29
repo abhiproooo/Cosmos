@@ -29,6 +29,8 @@ fun iconFor(tool: Tool): Icon = when (tool) {
     Tool.ELLIPSE -> Icon.ELLIPSE
     Tool.LINE -> Icon.LINE
     Tool.POINT -> Icon.NODE
+    Tool.TRANSFORM -> Icon.MOVE
+    Tool.CURVATURE -> Icon.NODE
 }
 
 /**

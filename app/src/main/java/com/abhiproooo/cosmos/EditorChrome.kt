@@ -80,6 +80,7 @@ class EditorChrome @JvmOverloads constructor(
     var onFillColorChanged: ((Int) -> Unit)? = null
     var onShowPointsChanged: ((Boolean) -> Unit)? = null
     var onStrokeEnabledChanged: ((Boolean) -> Unit)? = null
+    var onTransformModeChanged: ((Int) -> Unit)? = null
     var onClear: (() -> Unit)? = null
     var onUndo: (() -> Unit)? = null
     var onRedo: (() -> Unit)? = null
@@ -305,7 +306,7 @@ class EditorChrome @JvmOverloads constructor(
         STYLE_FILL_CHECK, STYLE_STROKE_CHECK, STYLE_FILL_SWATCH,
         STYLE_STROKE_SWATCH, STYLE_WIDTH, STYLE_SWATCH, STYLE_BRUSH,
         STYLE_RESET, LAYER_ROW, OPTION_AUTO_FILL, OPTION_AUTO_STROKE,
-        OPTION_SHAPE,
+        OPTION_SHAPE, TOOL_TRANSFORM, TOOL_SCALE, TOOL_ROTATE,
     }
 
     private var press = Press.NONE
@@ -429,7 +430,10 @@ class EditorChrome @JvmOverloads constructor(
         val cell = toolW / 2f
         val rowH = minOf(Theme.dp(30f), (panelBottom - titleH - Theme.dp(30f)) / 6f)
         val groups = listOf(
-            "Draw" to listOf("edit", "point", "freehand", "eraser", "shape"),
+            "Draw" to listOf(
+                "edit", "point", "freehand", "eraser", "shape",
+                "transform", "scale", "rotate", "curvature",
+            ),
             "Fill" to listOf("fill", "eyedropper", "lasso"),
             "Workspace" to listOf("pan", "fit", "points"),
         )
@@ -600,6 +604,8 @@ class EditorChrome @JvmOverloads constructor(
             "eraser" to Icon.ERASER, "shape" to Icon.SHAPE, "fill" to Icon.FILL,
             "eyedropper" to Icon.EYEDROPPER, "lasso" to Icon.LASSO,
             "pan" to Icon.MOVE, "fit" to Icon.FIT, "points" to Icon.SWATCH,
+            "transform" to Icon.MOVE, "scale" to Icon.FIT,
+            "rotate" to Icon.NODE, "curvature" to Icon.NODE,
         )
         buttons.forEach { (name, icon) ->
             val rect = toolButtons[name] ?: return@forEach
@@ -1010,6 +1016,10 @@ class EditorChrome @JvmOverloads constructor(
                                 "pan" -> { pressedTool = Tool.PAN; Press.TOOL }
                                 "fit" -> Press.FIT
                                 "points" -> Press.POINTS_TOGGLE
+                                "transform" -> { pressedTool = Tool.TRANSFORM; Press.TOOL_TRANSFORM }
+                                "scale" -> { pressedTool = Tool.TRANSFORM; Press.TOOL_SCALE }
+                                "rotate" -> { pressedTool = Tool.TRANSFORM; Press.TOOL_ROTATE }
+                                "curvature" -> { pressedTool = Tool.CURVATURE; Press.TOOL }
                                 else -> Press.NONE
                             }
                         }
@@ -1109,6 +1119,18 @@ class EditorChrome @JvmOverloads constructor(
                     Press.REDO -> onRedo?.invoke()
                     Press.FIT, Press.RESET -> onFit?.invoke()
                     Press.TOOL -> pressedTool?.let { selectTool(it) }
+                    Press.TOOL_TRANSFORM -> {
+                        selectTool(Tool.TRANSFORM)
+                        onTransformModeChanged?.invoke(0)
+                    }
+                    Press.TOOL_SCALE -> {
+                        selectTool(Tool.TRANSFORM)
+                        onTransformModeChanged?.invoke(1)
+                    }
+                    Press.TOOL_ROTATE -> {
+                        selectTool(Tool.TRANSFORM)
+                        onTransformModeChanged?.invoke(2)
+                    }
                     Press.FINISH -> onFinishPath?.invoke()
                     Press.DELETE -> onDeleteSelection?.invoke()
                     Press.DESELECT -> onDeselect?.invoke()
