@@ -477,6 +477,7 @@ A release candidate ships only when:
 | D14 | 2c | **Freehand input is stabilized, smoothed and simplified before it becomes vector art.** | Moho's reference freehand tools never store raw finger noise: they steady the pointer in screen space, append only every ~3 screen px, then smooth and simplify once on release. Our raw sampling produced shaky lines with hundreds of anchors. The parameters are exposed so the user can dial any of it back. | Yes — every setting is a slider/toggle. |
 | D15 | 2c | **A closed stroke can be filled with a solid colour; taper is opt-in.** | Closed shapes are the foundation for masks, point-key deformation and later AI shape editing. Forced taper made every stroke look needle-ended. Moho's taper defaults off, so ours does too. | Yes — `Stroke::filled` and the taper flags are per-stroke. |
 | D16 | 2d | **UI target changed from ibis/FlipaClip to the Moho workspace.** | The user chose the full Moho layout: title + tool bar on top, canvas in the middle, Layers panel on the right, tool settings above the timeline, timeline at the bottom. Panels that have no feature yet are placeholders. The ibis-style card survives only as the "Tools" popup. | Yes — it is one Kotlin view; native insets are now four-sided. |
+| D19 | 2f | **Landscape locked; Freehand and Shape are expandable groups.** | The Moho manual groups tools into Draw / Fill / Layer / Camera / Workspace and exposes one Freehand tool plus separate Rectangle/Oval tools. The user asked for a single expandable brush selector and a single Insert Shape button, so those two groups use flyouts while the rest stay direct buttons. | Yes — each flyout entry is a normal tool selection. |
 | D18 | 2e | **Vector points are visible by default; stroke and fill colours are separate.** | The user could not tell the art was vector, and outlined shapes looked open. Closed ribbons now repeat the first strip pair so loops really close. Anchors/handles are drawn as triangles over the ink. Add Point inserts an anchor on an existing segment, matching the reference Add Point behaviour. | Yes — `Points` toggle; both colours are per-stroke. |
 | D17 | 2d | **Third-party Moho scripts are reference only and stay outside the repo.** | `mohoscripts.com` distributes scripts under GPL-3.0-or-later, which cannot enter a permissive-only codebase. Relevant scripts were saved under `/mnt/sdcard/lua scripts moho/from_mohoscripts/` for behaviour reading; no code was copied into Cosmos. | Yes — delete that folder without affecting the app. |
 
@@ -689,6 +690,27 @@ When a lasso selection exists, the 62 dp panel swaps to `N selected · [Delete] 
 ### 19.6 Landscape / responsive workspace
 
 When `width > height`, the 16 tools move into a **left vertical column** (2 columns of icons), the title strip stays on top, the Layers panel stays on the right, and the timeline stays at the bottom. Portrait keeps the top tool bar. Native insets are recomputed from `(left, top, right, bottom)` so the paper is always fitted into the actual canvas rectangle, on any screen size.
+
+---
+
+### 19.7 Landscape-only Moho layout
+
+```
+┌──┬──────────────────────────────────────┬──────────┐
+│  │ undo redo  Cosmos · Vector · N paths │          │ 28 dp
+├──┼──────────────────────────────────────┤  Layers  │
+│ed│ tool options: Size / Opacity / Steady│  Layer 1 │
+│pt│                    [Finish][Delete]  │  Style   │ 48 dp
+│fr├──────────────────────────────────────┤  Stroke  │
+│er│                                      │  Fill    │
+│sh│              CANVAS                  │  Points  │
+│fi│                                      │          │
+│..├──────────────────────────────────────┴──────────┤
+│  │ ◀◀ ◀ ■ ▶ ▶|   Frame 1/1   12fps  ruler 1…24    │ 96 dp
+└──┴──────────────────────────────────────────────────┘
+```
+
+Left column groups (Moho categories): Draw = Edit/Add Point/Freehand/Eraser/Shape, Fill = Fill/Eyedropper/Lasso, Workspace = Pan/Fit. The Freehand and Shape buttons open flyouts. Android manifest locks `screenOrientation="landscape"`.
 
 ---
 
