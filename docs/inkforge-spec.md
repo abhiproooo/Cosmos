@@ -1,0 +1,470 @@
+# InkForge — Technical Specification (v0.1, plan draft)
+
+> Working name "InkForge" is a placeholder. Nothing here is implemented yet.
+> This is a Plan-mode document: it defines *what* to build and *in what order*.
+
+---
+
+## 1. Product definition
+
+An Android drawing + frame-animation app with a **C++ core**, a **thin Kotlin platform layer**, and an **embedded MCP server** so an agent can draw frame by frame.
+
+### Goals
+1. **Brush feel/smoothness in the class of ibis Paint** — low latency, pressure/tilt dynamics, stabilization, no dropped points.
+2. **Frame tools in the class of FlipaClip** — timeline, frame select/duplicate/hold, onion skin, playback, FPS.
+3. **Agent-drivable over MCP** — `frame.add`, `stroke.draw`, `export.*`, etc.
+4. **Permissive licenses only** — no GPL/LGPL/commercial terms.
+5. **Low power / no thermal runaway** — idle = 0 fps, dirty-rect rendering, no continuous loop.
+
+### Explicit non-goals (honesty)
+- **Pixel-exact clone** of ibis Paint or FlipaClip. Parity is *iterative tuning*, not a one-shot deliverable.
+- **100% C++.** The Android front-buffer is Kotlin; that is the one allowed exception.
+- Cloud sync, social feed, marketplace, AI image generation.
+
+---
+
+## 2. Stack (all permissive)
+
+| Concern | Library | License | Notes |
+|---|---|---|---|
+| Window / input / touch | SDL2 | zlib | touch, stylus, lifecycle |
+| 2D rendering | Skia | BSD-3 | paths, shaders, blend modes, text |
+| Stroke modeling | `google/ink` | Apache-2.0 | prediction, smoothing, variable-width mesh |
+| Low-latency stroke | `androidx.ink` (Kotlin) | Apache-2.0 | front-buffer active stroke |
+| UI | Retained custom (Skia-drawn widgets) | own code | event-driven, no redraw loop |
+| MCP transport | cpp-httplib (or uWebSockets) | MIT / Apache-2.0 | WebSocket + JSON-RPC |
+| JSON | nlohmann/json | MIT | — |
+| Plugins | Lua + sol2 | MIT | optional scripted addons |
+| PNG/GIF | libpng, giflib | zlib / MIT | export |
+| MP4 | MediaCodec (via JNI) | platform | hardware H.264 |
+
+**Decision:** Skia over Blend2D (quality + platform familiarity). Revisit only if build size/time becomes a blocker.
+
+---
+
+## 3. Architecture
+
+```
++----------------------------------------------------------+
+| Kotlin platform layer (thin)                              |
+|  - Activity / lifecycle                                   |
+|  - SurfaceView + front-buffer active stroke (androidx.ink)|
+|  - MotionEvent + historical points + requestUnbufferedDispatch |
+|  - JNI bridge                                             |
++---------------------------+------------------------------+
+                            | JNI (narrow, versioned)
++---------------------------v------------------------------+
+| C++ core                                                  |
+|  canvas/     document, layers, frames, compositor         |
+|  ink/        google/ink modeler, brush engine, presets    |
+|  render/     Skia renderer, dirty-rect scheduler          |
+|  anim/       timeline, onion skin, playback               |
+|  mcp/        JSON-RPC server, tool registry               |
+|  plugin/     dlopen ABI, Lua host                         |
+|  export/     PNG / GIF / MP4                              |
++----------------------------------------------------------+
+```
+
+**Rule:** Kotlin exists only at the Android platform edge. All drawing, state, MCP, and plugins live in C++.
+
+---
+
+## 4. Repository layout
+
+```
+inkforge/
+├── CMakeLists.txt
+├── cmake/
+│   ├── android.cmake
+│   └── skia.cmake
+├── app/                      # Android app module (Kotlin shell)
+│   ├── build.gradle.kts
+│   └── src/main/
+│       ├── AndroidManifest.xml
+│       ├── kotlin/.../MainActivity.kt
+│       └── kotlin/.../InkFrontBuffer.kt
+├── core/
+│   ├── canvas/               # Document, Layer, Frame, Compositor
+│   ├── ink/                  # StrokeModeler, Brush, BrushPreset
+│   ├── render/               # SkiaRenderer, DirtyRects, Scheduler
+│   ├── anim/                 # Timeline, OnionSkin, Playback
+│   ├── mcp/                  # Server, JsonRpc, ToolRegistry
+│   ├── plugin/               # Loader, Abi, LuaHost
+│   ├── export/               # PngExport, GifExport, Mp4Export
+│   └── jni/                  # bridge.cpp
+├── plugins/                  # sample plugins
+│   └── hello_mcp/
+├── third_party/              # skia, ink, sdl2, httplib, json, sol2
+├── tests/
+│   ├── unit/
+│   └── golden/
+└── .github/workflows/build.yml
+```
+
+---
+
+## 5. Rendering pipeline & latency
+
+### 5.1 Two-path rendering
+- **Committed canvas:** retained layer stack, composited on change only.
+- **Active stroke:** front-buffered by `androidx.ink` while the pen is down; committed into the layer on `ACTION_UP`.
+
+### 5.2 Input fidelity (this is what "nothing skips" means)
+- Read **historical points** (`MotionEvent.getHistoricalX/Y/Pressure`) — never just the latest sample.
+- Call `requestUnbufferedDispatch()` on pen-down to bypass input batching.
+- Consume **pressure, tilt, orientation, and timestamp** per point.
+- Never resample down; the Ink modeler smooths, it does not discard.
+
+### 5.3 Latency budget
+| Stage | Target |
+|---|---|
+| Pen sample → front-buffer pixel | ≤ 8 ms |
+| Stroke commit (pen-up → canvas) | ≤ 16 ms |
+| Pan/zoom frame | ≤ 16 ms @ 60 Hz, ≤ 8 ms @ 120 Hz |
+| Idle frame | 0 (no redraw) |
+
+### 5.4 Power
+- **Render on demand.** A frame is scheduled only when something invalidates.
+- **Dirty-rect compositing.** Only the bounding box of the changed stroke is recomposited.
+- **Layer cache.** Cache composited groups; recomposite one layer.
+- **Idle sleep.** Render thread parks when no invalidation.
+- **Battery validation:** `dumpsys batterystats` + `dumpsys thermalservice` in CI on a real device profile.
+
+---
+
+### 5.5 Event-driven only (no loops)
+
+No free-running render loop, no polling, no `while (true)`.
+
+- Any change posts **one** one-shot `Choreographer.postFrameCallback`.
+- The callback draws once, then stops — it does **not** re-post.
+- A new invalidation posts another one-shot callback.
+- **Playback is the only repeating case:** the frame callback re-posts *only while* `playing == true`, and cancels on pause/stop.
+- Idle ⇒ no callbacks armed ⇒ 0% CPU and no GPU work.
+
+### 5.6 Canvas & graphics API
+
+**Short answer: yes — OpenGL ES underneath, but you do not write raw GL for brushes.**
+
+| Layer | Choice |
+|---|---|
+| View / surface | `SurfaceView` → `ANativeWindow` (NDK) |
+| Graphics API | **OpenGL ES 3.0** (fallback 2.0) — not Vulkan in v1 |
+| 2D drawing API | **Skia GPU backend** (`GrDirectContext` + `SkSurface` on the EGL FBO) |
+| Active stroke | `androidx.ink` front-buffer (Kotlin, platform `HardwareRenderer`) |
+| UI | retained custom widgets drawn with the same Skia canvas |
+| Fallback | Skia **raster** backend behind a feature flag for low-end devices |
+
+Why GLES 3.0: widest device support, mature Skia integration, low driver variance. Vulkan is a later optimization, not a v1 requirement.
+
+Dirty-rect path: use `EGL_KHR_partial_update` where available; otherwise scissor and redraw the union rect only.
+
+## 6. Brush engine
+
+### 6.1 Model
+A brush = ordered list of **stamp passes** over the stroke path.
+
+Parameters (all in the preset JSON):
+- `spacing` (fraction of diameter)
+- `size`, `opacity`, `flow`
+- `tip_texture` (PNG or procedural)
+- `jitter` (position/size/angle/opacity)
+- `scatter`
+- `pressure_curve` (size, opacity, flow — each a curve)
+- `tilt_curve`
+- `velocity_curve`
+- `stabilization` (0–100, lazy-brush weighted average)
+- `blend_mode` (normal, multiply, screen, erase)
+- `anti_alias` on/off
+- `wet` (reserved; not v1)
+
+### 6.2 Feel-parity techniques
+1. **Sub-pixel** stroke positions (float, not int).
+2. **Variable-width mesh** from `google/ink`.
+3. **Prediction** during the stroke; reconcile on commit.
+4. **Stabilization** with adjustable strength (ibis-style "stabilizer").
+5. **Analytic or MSAA anti-aliasing.**
+6. **120/144 Hz** display-rate sync via `Surface.setFrameRate`.
+7. **Palm rejection** (stylus-only mode toggle).
+8. **No coalescing loss** (historical points, §5.2).
+
+### 6.3 v1 brush set (5 presets)
+| Name | Behaviour |
+|---|---|
+| Pen | hard round, pressure→size |
+| Pencil | textured, pressure→opacity |
+| Marker | flat, low opacity buildup |
+| Airbrush | soft, flow-based |
+| Eraser | destination-out |
+
+Presets live in `assets/brushes/*.json` and are user-editable + plugin-provided.
+
+---
+
+## 7. Animation / frame system (FlipaClip-class)
+
+### 7.1 Data model
+```
+Document
+├── fps (default 12)
+├── canvas_size
+├── layers[]            (shared across frames)
+└── frames[]
+    ├── id, index, hold (frames held)
+    └── cels[]          (layer_id → raster/vector)
+```
+
+### 7.2 Tools to implement
+- **Add frame** (blank / duplicate previous)
+- **Delete frame**, **duplicate frame**, **hold frame** (extend duration)
+- **Frame selection**: tap thumbnail, multi-select, drag-reorder
+- **Layer panel**: add/rename/hide/lock/opacity/merge/delete
+- **Onion skin**: N previous/next, tinted, adjustable opacity
+- **Playback**: loop, speed, frame counter, scrub
+- **FPS control**
+- **Copy/paste frame**
+- **Zoom/pan canvas**, fit-to-screen, 100%
+
+### 7.3 Timeline UI
+- Horizontal filmstrip with thumbnails.
+- Selected frame highlighted; multi-select with long-press.
+- Drag handle to reorder; long-press for context menu (duplicate/delete/hold).
+- Onion-skin toggle in timeline header.
+
+---
+
+## 8. MCP server
+
+### 8.1 Transport
+- **WebSocket** on `127.0.0.1:8765` (persistent, low overhead).
+- Reached from host via `adb forward tcp:8765 tcp:8765`.
+- JSON-RPC 2.0; MCP methods `initialize`, `tools/list`, `tools/call`.
+- Optional binary side-channel for bulk pixel/frame blits.
+
+### 8.2 Tool surface (v1)
+| Tool | Params | Notes |
+|---|---|---|
+| `canvas.info` | — | size, fps, frame count |
+| `canvas.resize` | `w,h` | — |
+| `frame.add` | `after?, duplicate?` | returns frame id |
+| `frame.duplicate` | `index` | — |
+| `frame.delete` | `index` | — |
+| `frame.select` | `index` | sets active |
+| `frame.hold` | `index, count` | — |
+| `frame.set_fps` | `fps` | — |
+| `layer.add` | `name, after?` | — |
+| `layer.set` | `index, opacity?, visible?, locked?, name?` | — |
+| `layer.merge_down` | `index` | — |
+| `layer.delete` | `index` | — |
+| `stroke.draw` | `frame, layer, points[], pressure[], brush, color, size` | batched |
+| `stroke.batch` | `ops[]` | many ops, one call |
+| `shape.fill` | `frame, layer, path, color` | — |
+| `text.add` | `frame, layer, x,y, text, font, size, color` | — |
+| `onion.set` | `prev, next, opacity` | — |
+| `export.png` | `frame?, path` | sequence or single |
+| `export.gif` | `path, fps` | — |
+| `export.mp4` | `path, fps` | MediaCodec |
+| `playback.control` | `action` | play/pause/stop/seek |
+
+### 8.3 Example
+```json
+{
+  "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+  "params": {
+    "name": "stroke.draw",
+    "arguments": {
+      "frame": 3, "layer": 0,
+      "brush": "pen", "color": "#101010", "size": 6.0,
+      "points": [[120,300],[124,302],[131,306]],
+      "pressure": [0.4,0.5,0.6]
+    }
+  }
+}
+```
+
+### 8.4 Speed rules
+- One call per **stroke**, not per point.
+- `stroke.batch` for multi-stroke sequences.
+- No polling; server pushes nothing except `tools/list` changes.
+
+---
+
+## 9. Plugin ABI (addons that add their own MCP)
+
+### 9.1 Contract
+```c
+// core/plugin/ink_plugin.h
+#define INK_PLUGIN_ABI 1
+
+typedef struct McpRegistry McpRegistry;
+typedef struct AppApi      AppApi;
+
+typedef struct InkPluginDescriptor {
+  uint32_t    abi_version;        // == INK_PLUGIN_ABI
+  const char* name;
+  const char* version;
+  void (*register_tools)(McpRegistry* reg, AppApi* app);
+  void (*shutdown)(void);
+} InkPluginDescriptor;
+
+// every plugin exports this symbol
+extern "C" const InkPluginDescriptor* ink_plugin_entry(void);
+```
+
+`AppApi` exposes safe operations (add frame, draw stroke, read doc) without giving raw pointers.
+
+`McpRegistry`:
+```c
+void mcp_register_tool(McpRegistry*, const char* name,
+                       const char* description,
+                       const char* schema_json,
+                       McpHandlerFn handler, void* userdata);
+```
+
+### 9.2 Loading
+- Scan `filesDir/plugins/*.so`, `dlopen`, check `abi_version`.
+- Optional Lua plugins in `filesDir/plugins/*.lua` via sol2.
+- **Security:** allowlist by signature/hash; disabled by default; explicit user toggle.
+
+### 9.3 Example plugin
+```cpp
+static void register_tools(McpRegistry* reg, AppApi* app) {
+  mcp_register_tool(reg, "hello.frame",
+    "Add a frame and draw a dot", "{}",
+    [](const char* args, void* ud) -> const char* {
+      AppApi* a = (AppApi*)ud;
+      int f = a->frame_add(-1, false);
+      a->stroke_draw(f, 0, /*points*/ nullptr, 0, "pen", "#f00", 4.f);
+      return "{\"ok\":true}";
+    }, app);
+}
+extern "C" const InkPluginDescriptor*
+ink_plugin_entry() {
+  static InkPluginDescriptor d{INK_PLUGIN_ABI,"hello","1.0",register_tools,nullptr};
+  return &d;
+}
+```
+
+---
+
+## 10. Performance & power budgets
+
+| Metric | Budget |
+|---|---|
+| Cold start → canvas ready | ≤ 1.5 s |
+| Active-stroke latency | ≤ 8 ms |
+| Pan/zoom | 60 fps (120 on capable) |
+| Idle CPU | ~0% |
+| Idle GPU | 0 draws |
+| 10-min draw session battery | measure & regress-gate |
+| Peak skin temp (10-min draw) | measure & regress-gate |
+| APK size (arm64) | ≤ 40 MB target |
+
+CI runs `dumpsys batterystats` / `dumpsys thermalservice` deltas on a reference device before a release.
+
+---
+
+## 11. Phased delivery (small first)
+
+Each phase ends with a **shippable APK** and explicit acceptance criteria.
+
+**STOP GATE:** after each phase, stop, hand over the APK + test report, and wait for explicit approval before starting the next phase.
+
+### Phase 0 — Skeleton & CI
+- CMake + NDK + SDL2 + Skia; empty window; GitHub Actions builds APK.
+- **Done:** APK installs, black canvas, idle CPU ≈ 0.
+
+### Phase 1 — Canvas
+- Full-screen canvas, pan/zoom, on-demand render, dirty rects.
+- **Done:** 60 fps pan; idle 0 fps; no tearing.
+
+### Phase 2 — Ink & brushes v1
+- `google/ink` modeler; Kotlin front-buffer active stroke; 5 brushes; pressure.
+- **Done:** ≤ 8 ms latency; 120 Hz stroke; **no dropped points** on a 5 s scribble.
+
+### Phase 3 — Layers
+- Add/rename/hide/lock/opacity/merge/delete; layer cache.
+- **Done:** 8 layers composite at 60 fps; only dirty layer recomposited.
+
+### Phase 4 — Frames & timeline
+- Frame add/duplicate/delete/hold/select/reorder; filmstrip UI; FPS.
+- **Done:** 100-frame doc; timeline scrub < 16 ms.
+
+### Phase 5 — Onion skin & playback
+- Prev/next onion, tint, opacity; loop playback; scrub.
+- **Done:** playback at set FPS with no frame skips.
+
+### Phase 6 — Export
+- PNG sequence, GIF, MP4 (MediaCodec).
+- **Done:** round-trip export matches canvas pixel-for-pixel (PNG).
+
+### Phase 7 — MCP server
+- WebSocket JSON-RPC; v1 tool surface; `adb forward` path.
+- **Done:** agent can create doc → draw 10 frames → export MP4 end-to-end.
+
+### Phase 8 — Plugin ABI
+- `dlopen` loader; `ink_plugin_entry`; sample `hello_mcp`; Lua host.
+- **Done:** drop a `.so` in, restart, new MCP tool appears and draws.
+
+### Phase 9 — Parity tuning
+- Brush feel against ibis reference; timeline UX against FlipaClip reference.
+- **Done:** side-by-side video comparison; no visible latency/skipping.
+
+---
+
+## 12. Parity matrix ("nothing skips")
+
+| Capability | Source of truth | Phase |
+|---|---|---|
+| Low-latency stroke | ibis Paint | 2 |
+| Pressure/tilt | ibis Paint | 2 |
+| Stabilizer | ibis Paint | 2 |
+| Brush presets | ibis Paint | 2, 9 |
+| Layers | both | 3 |
+| Frame timeline | FlipaClip | 4 |
+| Frame select/duplicate/hold | FlipaClip | 4 |
+| Onion skin | FlipaClip | 5 |
+| Playback | FlipaClip | 5 |
+| Export PNG/GIF/MP4 | both | 6 |
+| MCP control | ours | 7 |
+| Plugins | ours | 8 |
+
+**Rule:** a phase is not "done" until every row it owns has a passing test in `tests/`.
+
+---
+
+## 13. Risks
+
+| Risk | Mitigation |
+|---|---|
+| `androidx.ink` instability | pin version; fall back to own EGL front-buffer |
+| Front-buffer device quirks | test matrix; feature flag to disable |
+| Skia build complexity | vendor prebuilt; cache in CI |
+| Retained-UI code cost | small widget toolkit + golden-image tests |
+| "ibis feel" is subjective | record reference strokes; tune stabilization/curves |
+| MP4 on device | start with GIF; add MediaCodec behind a flag |
+
+---
+
+## 14. Definition of Done (global)
+
+A release candidate ships only when:
+1. All phase acceptance tests pass.
+2. Golden-image tests pass (no visual regressions).
+3. Battery + thermal deltas within budget.
+4. MCP end-to-end demo recorded.
+5. No GPL/LGPL dependency in the tree (`license-check` CI job).
+
+---
+
+## 15. Delivery, repo & secrets
+
+- **Repo:** public GitHub repo on the user's account. One branch per phase: `phase/0-skeleton`, `phase/1-canvas`, ...
+- **Stop gate:** each phase = one commit set / PR + APK artifact; then stop and wait for approval.
+- **PAT handling (hard rules):**
+  - Never paste a PAT into chat, code, commit messages, logs, or CI files.
+  - Authenticate with `gh auth login` on the machine, or a short-lived token in an environment variable that is never echoed.
+  - `.gitignore` covers `.env`, `*.keystore`, `local.properties`, `secrets/`.
+  - Enable GitHub secret scanning + push protection on the repo.
+  - If a token is ever exposed, revoke and rotate it immediately.
+- **CI:** GitHub Actions builds `assembleDebug` + native libs and uploads the APK artifact; a `license-check` job fails the build on any GPL/LGPL dependency.
