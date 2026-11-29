@@ -13,18 +13,25 @@ layout(location = 0) in vec2 aPos;
 
 uniform vec2  uPaperSize;
 uniform float uScale;
-uniform vec2  uOffset;
+uniform float uAngle;
+uniform vec2  uCenter;
 uniform vec2  uScreen;
 
 out vec2 vUV;
 
 void main() {
-    vec2 paper  = aPos * uPaperSize;
-    vec2 screen = paper * uScale + uOffset;
-    vec2 clip   = vec2(screen.x / uScreen.x * 2.0 - 1.0,
-                       1.0 - screen.y / uScreen.y * 2.0);
+    // Paper space, centred on the paper, then scale -> rotate -> translate.
+    vec2 local = (aPos - 0.5) * uPaperSize * uScale;
+    float c = cos(uAngle);
+    float s = sin(uAngle);
+    vec2 rotated = vec2(local.x * c - local.y * s,
+                        local.x * s + local.y * c);
+    vec2 screen = rotated + uCenter;
+
+    vec2 clip = vec2(screen.x / uScreen.x * 2.0 - 1.0,
+                     1.0 - screen.y / uScreen.y * 2.0);
     gl_Position = vec4(clip, 0.0, 1.0);
-    vUV = paper;
+    vUV = aPos * uPaperSize;
 }
 )GLSL";
 
@@ -115,7 +122,8 @@ bool Renderer::init() {
 
     uPaperSize_ = glGetUniformLocation(program_, "uPaperSize");
     uScale_ = glGetUniformLocation(program_, "uScale");
-    uOffset_ = glGetUniformLocation(program_, "uOffset");
+    uAngle_ = glGetUniformLocation(program_, "uAngle");
+    uCenter_ = glGetUniformLocation(program_, "uCenter");
     uScreen_ = glGetUniformLocation(program_, "uScreen");
     uColor_ = glGetUniformLocation(program_, "uColor");
 
@@ -153,7 +161,8 @@ void Renderer::forget() {
 
 void Renderer::draw(int screenWidth, int screenHeight,
                     float paperWidth, float paperHeight,
-                    float scale, float offsetX, float offsetY) {
+                    float scale, float angle,
+                    float centerX, float centerY) {
     if (program_ == 0 || screenWidth <= 0 || screenHeight <= 0) {
         return;
     }
@@ -167,7 +176,8 @@ void Renderer::draw(int screenWidth, int screenHeight,
     glUseProgram(program_);
     glUniform2f(uPaperSize_, paperWidth, paperHeight);
     glUniform1f(uScale_, scale);
-    glUniform2f(uOffset_, offsetX, offsetY);
+    glUniform1f(uAngle_, angle);
+    glUniform2f(uCenter_, centerX, centerY);
     glUniform2f(uScreen_, static_cast<float>(screenWidth), static_cast<float>(screenHeight));
     glUniform4f(uColor_, 0.985f, 0.982f, 0.972f, 1.0f);
 

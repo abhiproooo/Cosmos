@@ -32,13 +32,26 @@ Java_com_abhiproooo_cosmos_CanvasView_nativeDestroy(JNIEnv* /*env*/, jobject /*t
     gCanvas.onSurfaceDestroyed();
 }
 
-JNIEXPORT void JNICALL
+JNIEXPORT jboolean JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeTouch(JNIEnv* /*env*/, jobject /*thiz*/,
                                                   jint action, jint count,
                                                   jfloat x0, jfloat y0,
                                                   jfloat x1, jfloat y1) {
-    gCanvas.onTouch(static_cast<int>(action), static_cast<int>(count),
-                    x0, y0, x1, y1);
+    const bool changed = gCanvas.onTouch(static_cast<int>(action),
+                                         static_cast<int>(count),
+                                         x0, y0, x1, y1);
+    return changed ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSetTool(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                    jint tool) {
+    gCanvas.setTool(static_cast<int>(tool));
+}
+
+JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeFit(JNIEnv* /*env*/, jobject /*thiz*/) {
+    gCanvas.fitToScreen();
 }
 
 JNIEXPORT void JNICALL

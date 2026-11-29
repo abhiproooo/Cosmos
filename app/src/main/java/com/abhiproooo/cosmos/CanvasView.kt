@@ -10,8 +10,9 @@ import android.view.SurfaceView
 /**
  * Thin Android edge for the C++ canvas.
  *
- * Rendering contract: exactly one frame is drawn per invalidation. The
- * Choreographer callback never re-posts itself, so an idle canvas costs 0 fps.
+ * Rendering contract: exactly one frame is drawn per invalidation, and only
+ * when the native side reports that the camera actually changed. The
+ * Choreographer callback never re-posts itself, so an idle canvas is 0 fps.
  */
 class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
 
@@ -42,6 +43,16 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         nativeDestroy()
     }
 
+    /** Tells the core whether one finger pans (navigation) or belongs to a tool. */
+    fun setTool(tool: Tool) {
+        nativeSetTool(if (tool.isNavigation) 0 else 1)
+    }
+
+    fun fitToScreen() {
+        nativeFit()
+        requestFrame()
+    }
+
     /** Schedules a single frame. Safe to call many times per gesture. */
     fun requestFrame() {
         if (frameScheduled) return
@@ -50,17 +61,19 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        var changed = false
+
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // Bypass input batching: this is what keeps pan/zoom (and later
-                // strokes) from losing samples.
+                // Bypass input batching: this is what keeps gestures from
+                // losing samples.
                 requestUnbufferedDispatch(event)
-                nativeTouch(A_DOWN, 1, event.getX(0), event.getY(0), 0f, 0f)
+                changed = nativeTouch(A_DOWN, 1, event.getX(0), event.getY(0), 0f, 0f)
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
                 val count = event.pointerCount.coerceAtMost(2)
-                nativeTouch(
+                changed = nativeTouch(
                     A_POINTER_DOWN, count,
                     event.getX(0), event.getY(0),
                     if (count > 1) event.getX(1) else 0f,
@@ -72,20 +85,26 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
                 if (event.pointerCount == 1) {
                     // Replay every historical sample instead of only the newest.
                     for (h in 0 until event.historySize) {
-                        nativeTouch(
-                            A_MOVE, 1,
-                            event.getHistoricalX(0, h), event.getHistoricalY(0, h),
-                            0f, 0f,
-                        )
+                        if (nativeTouch(
+                                A_MOVE, 1,
+                                event.getHistoricalX(0, h), event.getHistoricalY(0, h),
+                                0f, 0f,
+                            )
+                        ) {
+                            changed = true
+                        }
                     }
                 }
                 val count = event.pointerCount.coerceAtMost(2)
-                nativeTouch(
-                    A_MOVE, count,
-                    event.getX(0), event.getY(0),
-                    if (count > 1) event.getX(1) else 0f,
-                    if (count > 1) event.getY(1) else 0f,
-                )
+                if (nativeTouch(
+                        A_MOVE, count,
+                        event.getX(0), event.getY(0),
+                        if (count > 1) event.getX(1) else 0f,
+                        if (count > 1) event.getY(1) else 0f,
+                    )
+                ) {
+                    changed = true
+                }
             }
 
             MotionEvent.ACTION_POINTER_UP -> {
@@ -94,7 +113,7 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
                     .filter { it != event.actionIndex }
                     .take(2)
                 val count = keep.size
-                nativeTouch(
+                changed = nativeTouch(
                     A_POINTER_UP, count,
                     if (count > 0) event.getX(keep[0]) else 0f,
                     if (count > 0) event.getY(keep[0]) else 0f,
@@ -103,12 +122,14 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
                 )
             }
 
-            MotionEvent.ACTION_UP -> nativeTouch(A_UP, 0, event.getX(0), event.getY(0), 0f, 0f)
+            MotionEvent.ACTION_UP -> changed = nativeTouch(
+                A_UP, 0, event.getX(0), event.getY(0), 0f, 0f,
+            )
 
-            MotionEvent.ACTION_CANCEL -> nativeTouch(A_CANCEL, 0, 0f, 0f, 0f, 0f)
+            MotionEvent.ACTION_CANCEL -> changed = nativeTouch(A_CANCEL, 0, 0f, 0f, 0f, 0f)
         }
 
-        requestFrame()
+        if (changed) requestFrame()
         return true
     }
 
@@ -118,7 +139,9 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     private external fun nativeTouch(
         action: Int, count: Int,
         x0: Float, y0: Float, x1: Float, y1: Float,
-    )
+    ): Boolean
+    private external fun nativeSetTool(tool: Int)
+    private external fun nativeFit()
     private external fun nativeDraw()
 
     companion object {

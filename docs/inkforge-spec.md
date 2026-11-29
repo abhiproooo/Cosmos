@@ -466,6 +466,8 @@ A release candidate ships only when:
 | D3 | 1 | **Render on the UI thread** via one-shot `Choreographer.postFrameCallback`. | Simplest correct path: EGL context, surface lifecycle, and the callback all live on the UI thread. No render thread, no locking, no loop. | Yes — move to a dedicated thread if UI-thread frame time exceeds budget. |
 | D4 | 1 | **Paper is 1080 × 1920** (portrait) with a procedural grid. | Gives a visible, pannable surface for verifying the canvas before brushes exist. | Yes — becomes `canvas.resize` in Phase 7. |
 | D5 | 1 | **Dirty-rect compositing deferred to Phase 3.** Phase 1 redraws one quad per invalidation. | There is no layered content yet, so the only dirty rect is the whole screen. Scissor/dirty-rect work starts when layers exist, where it actually saves work. | Yes — the renderer already takes an explicit screen rect; adding a scissor is local. |
+| D6 | 1b | **Editor chrome is a retained Kotlin `View` drawn with `android.graphics.Canvas`** (which *is* Skia, via the platform). | Building text/icons/hit-testing in raw GLES this early would cost many blind CI rounds. Android's Canvas is Skia, so this is still "retained custom widgets, Skia-drawn" — just the platform's Skia instead of a vendored one. | Yes — the chrome is one file; the core never sees it. |
+| D7 | 1b | **Camera gained rotation.** Two fingers = drag + pinch + rotate, anchored to the paper point under the finger midpoint, with 5° snapping to 0/90/180/270. | Matches the user's gesture model and keeps the paper under the fingers. | No — rotation is a camera property, not a document edit. |
 
 
 ---

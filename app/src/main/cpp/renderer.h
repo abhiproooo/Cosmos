@@ -18,14 +18,16 @@ public:
 
     void draw(int screenWidth, int screenHeight,
               float paperWidth, float paperHeight,
-              float scale, float offsetX, float offsetY);
+              float scale, float angle,
+              float centerX, float centerY);
 
 private:
     GLuint program_ = 0;
     GLuint vbo_ = 0;
     GLint uPaperSize_ = -1;
     GLint uScale_ = -1;
-    GLint uOffset_ = -1;
+    GLint uAngle_ = -1;
+    GLint uCenter_ = -1;
     GLint uScreen_ = -1;
     GLint uColor_ = -1;
 };

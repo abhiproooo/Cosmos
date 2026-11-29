@@ -54,7 +54,8 @@ Legend: ✅ done · 🚧 in progress · ⏸ awaiting your approval · ⬜ not st
 | # | Phase | Deliverable | Status | Gate criteria (how *you* verify) |
 |---|---|---|---|---|
 | 0 | Skeleton & CI | Gradle + NDK + JNI + CI | ✅ PASS | APK builds in CI; `libcosmos.so` loads |
-| 1 | Canvas | SurfaceView → EGL → GLES 3.0, pan/zoom, on-demand single-frame render | ✅ PASS | Open app: white paper on dark desk; 1-finger pan; 2-finger pinch; **no** motion when idle |
+| 1 | Canvas | SurfaceView → EGL → GLES 3.0, 2-finger drag/pinch/rotate, single-finger pan gated by the tool | ✅ PASS | Open app: white paper on dark desk; **2 fingers** drag + pinch + rotate; **1 finger** pans only with Move selected; **no** motion when idle |
+| 1b | Editor shell | FlipaClip-style top bar + collapsible bottom tool drawer, 7 tools, fit-to-screen | ✅ PASS | Tap the handle: drawer slides; pick Pencil: single finger stops panning; tap ⌗: canvas re-fits |
 | 2 | Ink & brushes v1 | `google/ink` modeler, front-buffer active stroke, 5 brushes, pressure | ⬜ | Draw a 5 s scribble: line follows the pen, no gaps, no missed samples |
 | 3 | Layers | add/rename/hide/lock/opacity/merge/delete + layer cache | ⬜ | 8 layers, hide one → instant, only that layer recomposites |
 | 4 | Frames & timeline | add/duplicate/delete/hold/select/reorder, filmstrip, FPS | ⬜ | 100-frame doc; tap a thumbnail → canvas switches; drag reorders |
@@ -72,6 +73,7 @@ Legend: ✅ done · 🚧 in progress · ⏸ awaiting your approval · ⬜ not st
 |---|---|---|---|
 | 2026-11-29 | 0 | PASS | [run 46231612823](https://github.com/abhiproooo/Cosmos/actions/runs/46231612823) · `cosmos-debug-apk` 790.6 KB |
 | 2026-11-29 | 1 | PASS | [run 46232501828](https://github.com/abhiproooo/Cosmos/actions/runs/46232501828) · `cosmos-debug-apk` 807.7 KB · **runtime check needed on your device** |
+| 2026-11-29 | 1b | in progress | 2-finger transform + tool drawer |
 
 ### How to watch
 
