@@ -103,6 +103,11 @@ Java_com_abhiproooo_cosmos_CanvasView_nativeBrushColor(JNIEnv* /*env*/, jobject 
     return static_cast<jint>(gCanvas.brushColor());
 }
 
+JNIEXPORT jint JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeStatus(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return static_cast<jint>(gCanvas.status());
+}
+
 JNIEXPORT void JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeFit(JNIEnv* /*env*/, jobject /*thiz*/) {
     gCanvas.fitToScreen();

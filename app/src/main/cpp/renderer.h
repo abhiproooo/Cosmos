@@ -15,8 +15,21 @@
  */
 class Renderer {
 public:
+    /** Non-zero when part of the pipeline could not be created. */
+    enum Error {
+        kErrorNone = 0,
+        kErrorPaperShader = 1,
+        kErrorInkShader = 2,
+    };
+
     bool init();
     void shutdown();
+
+    /**
+     * Diagnostics for the editor chrome. A missing pass degrades the picture,
+     * it never blanks it: paper without ink still shows the page.
+     */
+    int lastError() const { return lastError_; }
 
     /** Called when the EGL context is about to be lost; drops GL handles. */
     void forget();
@@ -60,4 +73,5 @@ private:
 
     std::vector<cosmos::InkVertex> scratch_;
     size_t inkCapacity_ = 0;
+    int lastError_ = kErrorNone;
 };

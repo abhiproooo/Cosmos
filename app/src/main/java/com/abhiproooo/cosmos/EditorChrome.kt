@@ -43,6 +43,9 @@ class EditorChrome @JvmOverloads constructor(
     var strokeCount: Int = 0
         private set
 
+    var glStatus: Int = 0
+        private set
+
     var onToolChanged: ((Tool) -> Unit)? = null
     var onBrushChanged: ((Float, Float, Int) -> Unit)? = null
     var onUndo: (() -> Unit)? = null
@@ -82,6 +85,13 @@ class EditorChrome @JvmOverloads constructor(
     fun setStrokeCount(count: Int) {
         if (strokeCount == count) return
         strokeCount = count
+        invalidate()
+    }
+
+    /** Renderer diagnostics: 0 = ok, 1 = EGL, 2 = paper shader, 3 = ink shader. */
+    fun setGlStatus(code: Int) {
+        if (glStatus == code) return
+        glStatus = code
         invalidate()
     }
 
@@ -285,11 +295,24 @@ class EditorChrome @JvmOverloads constructor(
 
         val titleLeft = redoRect.right + Theme.dp(6f)
         canvas.drawText("Cosmos", titleLeft, Theme.dp(24f), titlePaint)
-        val subtitle = "Untitled · 1080 × 1920 · $strokeCount"
-        canvas.drawText(subtitle, titleLeft, Theme.dp(40f), smallPaint)
+        if (glStatus == 0) {
+            val subtitle = "Untitled · 1080 × 1920 · $strokeCount"
+            canvas.drawText(subtitle, titleLeft, Theme.dp(40f), smallPaint)
+        } else {
+            smallPaint.color = Theme.accent
+            canvas.drawText(glStatusText(glStatus), titleLeft, Theme.dp(40f), smallPaint)
+            smallPaint.color = Theme.textDim
+        }
 
         Icons.draw(canvas, Icon.FIT, fitRect.centerX(), fitRect.centerY(), Theme.dp(8.5f), Theme.icon, fill, stroke, path)
         Icons.draw(canvas, Icon.MORE, moreRect.centerX(), moreRect.centerY(), Theme.dp(9f), Theme.icon, fill, stroke, path)
+    }
+
+    private fun glStatusText(code: Int): String = when (code) {
+        1 -> "GL error: EGL surface unavailable"
+        2 -> "GL error: paper shader failed"
+        3 -> "GL error: ink shader failed"
+        else -> "GL error: $code"
     }
 
     private fun drawPanel(canvas: Canvas) {

@@ -22,6 +22,9 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     /** Fires when the eyedropper changes the brush colour. */
     var onColorPicked: ((Int) -> Unit)? = null
 
+    /** Fires after surface setup with the core's status code (0 = ok). */
+    var onStatus: ((Int) -> Unit)? = null
+
     private var frameScheduled = false
     private var currentTool: Tool = Tool.PAN
 
@@ -38,11 +41,13 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         nativeCreate(holder.surface, width, height)
+        onStatus?.invoke(nativeStatus())
         requestFrame()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
         nativeResize(w, h)
+        onStatus?.invoke(nativeStatus())
         requestFrame()
     }
 
@@ -78,6 +83,9 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     fun strokeCount(): Int = nativeStrokeCount()
     fun selectionCount(): Int = nativeSelectionCount()
     fun brushColor(): Int = nativeBrushColor()
+
+    /** 0 = ok, 1 = EGL, 2 = paper shader, 3 = ink shader. */
+    fun status(): Int = nativeStatus()
 
     fun fitToScreen() {
         nativeFit()
@@ -199,6 +207,7 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     private external fun nativeStrokeCount(): Int
     private external fun nativeSelectionCount(): Int
     private external fun nativeBrushColor(): Int
+    private external fun nativeStatus(): Int
     private external fun nativeFit()
     private external fun nativeDraw()
 

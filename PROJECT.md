@@ -97,6 +97,7 @@ Legend: ✅ done · 🚧 in progress · ⏸ awaiting approval · ⬜ not started
 | 2026-11-29 | 1 | PASS | [run 46232501828](https://github.com/abhiproooo/Cosmos/actions/runs/46232501828) · 807.7 KB |
 | 2026-11-29 | 1b | PASS | [run 46233722488](https://github.com/abhiproooo/Cosmos/actions/runs/46233722488) |
 | 2026-11-29 | 2 | ⏸ awaiting your check | [run 46255680540](https://github.com/abhiproooo/Cosmos/actions/runs/46255680540) · `cosmos-debug-apk` 1.19 MB · first-try green |
+| 2026-11-29 | 2 fix | ⏸ awaiting your check | Black canvas on device: paper fragment shader used `smoothstep(vec2, float, vec2)`, which GLSL ES 3.00 does not define. `Renderer::init()` failed → `draw()` bailed → black surface while touch still recorded strokes. Fixed to `smoothstep(vec2, vec2, vec2)`; a missing pass now degrades instead of blanking, and the top bar shows `GL error N`. |
 
 ### How to watch
 
@@ -145,6 +146,7 @@ Nothing on this list may be silently dropped. `✅` = works today, `⏳` = sched
 | 10 | A free-running render loop draining battery | Event-driven only: one-shot `Choreographer.postFrameCallback` per invalidation. |
 | 11 | **Re-litigating locked decisions** — burned many turns re-deciding V1/V2, bones, tiers | Locked decisions live in the table above. Reopen only on your explicit instruction; otherwise build. |
 | 12 | Docs drifting from code | `PROJECT.md` and the spec are updated **in the same commit** as the phase they describe. |
+| 13 | A GLSL ES shader that compiles on the desktop but not on the device | Every shader edit is validated locally with `glslangValidator` **before** pushing (`#version 300 es` is inferred from the source). A missing pass now degrades the picture instead of blanking the surface, and the chrome shows `GL error N`. |
 
 ---
 

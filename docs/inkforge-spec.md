@@ -473,6 +473,7 @@ A release candidate ships only when:
 | D10 | 2 | **AI drawing is not a core feature.** Image generation, inbetween propagation and lipsync alignment are plugins on the tool bus. | Keeps the core small, fast, offline, and licence-clean. The core never depends on a model. | Yes — a plugin can be promoted into the core later. |
 | D11 | 2 | **One tool bus for core, plugins and MCP.** A plugin is a process speaking JSON-RPC over loopback, described by `manifest.json`. | Native `dlopen` ABIs break on every toolchain bump and cannot be written in other languages. A process boundary is stable, sandboxable, and language-agnostic. | Yes — an in-process fast path can be added for first-party plugins. |
 | D12 | 2 | **Chrome rebuilt as top bar + brush sliders + tool row + ibis-style palette popup.** | Phase 1b's single drawer had nowhere to put size/opacity, undo/redo, or the growing tool set. The new shell is the one the rest of V1 fills in. | Yes — it is one Kotlin file the core never sees. |
+| D13 | 2 | **A failed shader pass degrades the picture; it never blanks the surface.** | The Phase 2 paper shader failed to compile on device, `init()` returned false, and `draw()` skipped the clear, producing an apparently dead canvas even though input worked. The renderer now clears a page-coloured field when the paper pass is missing, skips only the failed pass, and publishes `GL error N` to the chrome. | Yes — restore the all-or-nothing check once shader validation runs in CI on every device. |
 
 
 ---

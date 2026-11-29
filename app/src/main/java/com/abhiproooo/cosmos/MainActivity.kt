@@ -52,6 +52,7 @@ class MainActivity : Activity() {
         }
         chrome.onInsetsChanged = { top, bottom -> canvasView.setInsets(top, bottom) }
         canvasView.onColorPicked = { color -> chrome.setColor(color) }
+        canvasView.onStatus = { code -> chrome.setGlStatus(code) }
 
         val root = FrameLayout(this)
         root.addView(

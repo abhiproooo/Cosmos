@@ -67,6 +67,12 @@ public:
     void draw();
     bool ready() const { return ready_; }
 
+    /**
+     * Diagnostics shown in the chrome so a device-only failure is visible
+     * without adb: 0 = ok, 1 = EGL, 2 = paper shader, 3 = ink shader.
+     */
+    int status() const { return status_; }
+
 private:
     struct Camera {
         float scale = 1.0f;
@@ -106,6 +112,7 @@ private:
     int insetBottom_ = 0;
     bool ready_ = false;
     bool fitted_ = false;
+    int status_ = 0;
     bool navigationTool_ = true;
     int tool_ = kToolPan;
 

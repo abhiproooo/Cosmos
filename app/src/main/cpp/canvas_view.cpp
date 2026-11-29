@@ -78,13 +78,18 @@ void CanvasView::onSurfaceCreated(ANativeWindow* window, int width, int height) 
     if (!egl_.init(window)) {
         LOGE("EGL init failed");
         ready_ = false;
+        status_ = 1;
         return;
     }
+
+    // A missing shader pass degrades the picture; it must never stop the
+    // surface from being drawn at all.
     if (!renderer_.init()) {
-        LOGE("renderer init failed");
-        egl_.shutdown();
-        ready_ = false;
-        return;
+        LOGE("renderer degraded, error=%d", renderer_.lastError());
+        // 1 = EGL, then 2 = paper shader, 3 = ink shader.
+        status_ = 1 + renderer_.lastError();
+    } else {
+        status_ = 0;
     }
 
     width_ = egl_.width() > 0 ? egl_.width() : width;
@@ -121,6 +126,7 @@ void CanvasView::onSurfaceDestroyed() {
     }
     ready_ = false;
     fitted_ = false;
+    status_ = 0;
     panning_ = false;
     transforming_ = false;
     toolGesture_ = false;

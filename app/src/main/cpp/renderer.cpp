@@ -50,7 +50,9 @@ void main() {
     vec2 p = vUV / 120.0;
     vec2 f = abs(fract(p) - 0.5);
     vec2 w = fwidth(p) * 1.25;
-    vec2 l = smoothstep(0.5 - w, 0.5, f);
+    // GLSL ES 3.00 only has the genType/genType/genType overload: the edges
+    // must be vectors, a scalar edge does not compile on real drivers.
+    vec2 l = smoothstep(vec2(0.5) - w, vec2(0.5), f);
     float grid = max(l.x, l.y);
 
     vec3 base    = uColor.rgb;
@@ -170,49 +172,64 @@ GLuint linkProgram(const char* vertexSource, const char* fragmentSource) {
 }  // namespace
 
 bool Renderer::init() {
-    if (paperProgram_ != 0 && inkProgram_ != 0) {
-        return true;
+    lastError_ = kErrorNone;
+
+    if (paperProgram_ == 0) {
+        paperProgram_ = linkProgram(kPaperVertexShader, kPaperFragmentShader);
+    }
+    if (inkProgram_ == 0) {
+        inkProgram_ = linkProgram(kInkVertexShader, kInkFragmentShader);
     }
 
-    paperProgram_ = linkProgram(kPaperVertexShader, kPaperFragmentShader);
-    inkProgram_ = linkProgram(kInkVertexShader, kInkFragmentShader);
-    if (paperProgram_ == 0 || inkProgram_ == 0) {
-        return false;
+    if (paperProgram_ == 0) {
+        lastError_ = kErrorPaperShader;
+    } else if (inkProgram_ == 0) {
+        lastError_ = kErrorInkShader;
     }
 
-    uPaperSize_ = glGetUniformLocation(paperProgram_, "uPaperSize");
-    uScale_ = glGetUniformLocation(paperProgram_, "uScale");
-    uAngle_ = glGetUniformLocation(paperProgram_, "uAngle");
-    uCenter_ = glGetUniformLocation(paperProgram_, "uCenter");
-    uScreen_ = glGetUniformLocation(paperProgram_, "uScreen");
-    uColor_ = glGetUniformLocation(paperProgram_, "uColor");
+    if (paperProgram_ != 0) {
+        uPaperSize_ = glGetUniformLocation(paperProgram_, "uPaperSize");
+        uScale_ = glGetUniformLocation(paperProgram_, "uScale");
+        uAngle_ = glGetUniformLocation(paperProgram_, "uAngle");
+        uCenter_ = glGetUniformLocation(paperProgram_, "uCenter");
+        uScreen_ = glGetUniformLocation(paperProgram_, "uScreen");
+        uColor_ = glGetUniformLocation(paperProgram_, "uColor");
+    }
 
-    iuPaperSize_ = glGetUniformLocation(inkProgram_, "uPaperSize");
-    iuScale_ = glGetUniformLocation(inkProgram_, "uScale");
-    iuAngle_ = glGetUniformLocation(inkProgram_, "uAngle");
-    iuCenter_ = glGetUniformLocation(inkProgram_, "uCenter");
-    iuScreen_ = glGetUniformLocation(inkProgram_, "uScreen");
-    iuColor_ = glGetUniformLocation(inkProgram_, "uColor");
+    if (inkProgram_ != 0) {
+        iuPaperSize_ = glGetUniformLocation(inkProgram_, "uPaperSize");
+        iuScale_ = glGetUniformLocation(inkProgram_, "uScale");
+        iuAngle_ = glGetUniformLocation(inkProgram_, "uAngle");
+        iuCenter_ = glGetUniformLocation(inkProgram_, "uCenter");
+        iuScreen_ = glGetUniformLocation(inkProgram_, "uScreen");
+        iuColor_ = glGetUniformLocation(inkProgram_, "uColor");
+    }
 
     // Unit quad in [0,1]^2, drawn as a triangle strip.
-    static const GLfloat vertices[] = {
-        0.0f, 0.0f,
-        1.0f, 0.0f,
-        0.0f, 1.0f,
-        1.0f, 1.0f,
-    };
-    glGenBuffers(1, &paperVbo_);
-    glBindBuffer(GL_ARRAY_BUFFER, paperVbo_);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    if (paperVbo_ == 0) {
+        static const GLfloat vertices[] = {
+            0.0f, 0.0f,
+            1.0f, 0.0f,
+            0.0f, 1.0f,
+            1.0f, 1.0f,
+        };
+        glGenBuffers(1, &paperVbo_);
+        glBindBuffer(GL_ARRAY_BUFFER, paperVbo_);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
 
-    glGenBuffers(1, &inkVbo_);
-    glBindBuffer(GL_ARRAY_BUFFER, inkVbo_);
-    glBufferData(GL_ARRAY_BUFFER, 0, nullptr, GL_STREAM_DRAW);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    if (inkVbo_ == 0) {
+        glGenBuffers(1, &inkVbo_);
+    }
 
-    LOGI("renderer ready");
-    return true;
+    if (lastError_ == kErrorNone) {
+        LOGI("renderer ready");
+    } else {
+        LOGE("renderer degraded, error=%d", lastError_);
+    }
+    // A missing pass is a degraded picture, not a black screen.
+    return lastError_ == kErrorNone;
 }
 
 void Renderer::shutdown() {
@@ -241,6 +258,7 @@ void Renderer::forget() {
     paperVbo_ = 0;
     inkVbo_ = 0;
     inkCapacity_ = 0;
+    lastError_ = kErrorNone;
 }
 
 void Renderer::draw(int screenWidth, int screenHeight,
@@ -248,20 +266,30 @@ void Renderer::draw(int screenWidth, int screenHeight,
                     float scale, float angle, float centerX, float centerY,
                     const cosmos::Document& document,
                     const cosmos::Stroke* overlay) {
-    if (paperProgram_ == 0 || inkProgram_ == 0 ||
-        screenWidth <= 0 || screenHeight <= 0) {
+    if (screenWidth <= 0 || screenHeight <= 0) {
         return;
     }
 
     glViewport(0, 0, screenWidth, screenHeight);
     glDisable(GL_DEPTH_TEST);
-    glClearColor(0.07f, 0.07f, 0.09f, 1.0f);
+
+    if (paperProgram_ != 0) {
+        glClearColor(0.07f, 0.07f, 0.09f, 1.0f);
+    } else {
+        // No paper pass: still show a page-coloured field so the canvas is
+        // never indistinguishable from a dead surface.
+        glClearColor(0.985f, 0.982f, 0.972f, 1.0f);
+    }
     glClear(GL_COLOR_BUFFER_BIT);
 
-    drawPaper(screenWidth, screenHeight, paperWidth, paperHeight,
-              scale, angle, centerX, centerY);
-    drawInk(document, overlay, screenWidth, screenHeight,
-            paperWidth, paperHeight, scale, angle, centerX, centerY);
+    if (paperProgram_ != 0) {
+        drawPaper(screenWidth, screenHeight, paperWidth, paperHeight,
+                  scale, angle, centerX, centerY);
+    }
+    if (inkProgram_ != 0) {
+        drawInk(document, overlay, screenWidth, screenHeight,
+                paperWidth, paperHeight, scale, angle, centerX, centerY);
+    }
 }
 
 void Renderer::drawPaper(int screenWidth, int screenHeight,
