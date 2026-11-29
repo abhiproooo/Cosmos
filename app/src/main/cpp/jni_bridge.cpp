@@ -70,6 +70,12 @@ Java_com_abhiproooo_cosmos_CanvasView_nativeSetFillColor(JNIEnv* /*env*/, jobjec
 }
 
 JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSetStrokeEnabled(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                             jboolean on) {
+    gCanvas.setStrokeEnabled(on == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeSetShowPoints(JNIEnv* /*env*/, jobject /*thiz*/,
                                                           jboolean show) {
     gCanvas.setShowPoints(show == JNI_TRUE);

@@ -477,6 +477,7 @@ A release candidate ships only when:
 | D14 | 2c | **Freehand input is stabilized, smoothed and simplified before it becomes vector art.** | Moho's reference freehand tools never store raw finger noise: they steady the pointer in screen space, append only every ~3 screen px, then smooth and simplify once on release. Our raw sampling produced shaky lines with hundreds of anchors. The parameters are exposed so the user can dial any of it back. | Yes — every setting is a slider/toggle. |
 | D15 | 2c | **A closed stroke can be filled with a solid colour; taper is opt-in.** | Closed shapes are the foundation for masks, point-key deformation and later AI shape editing. Forced taper made every stroke look needle-ended. Moho's taper defaults off, so ours does too. | Yes — `Stroke::filled` and the taper flags are per-stroke. |
 | D16 | 2d | **UI target changed from ibis/FlipaClip to the Moho workspace.** | The user chose the full Moho layout: title + tool bar on top, canvas in the middle, Layers panel on the right, tool settings above the timeline, timeline at the bottom. Panels that have no feature yet are placeholders. The ibis-style card survives only as the "Tools" popup. | Yes — it is one Kotlin view; native insets are now four-sided. |
+| D21 | 2h | **The canvas shows the working area, not a paper rectangle.** | The reference screenshot has a cream working area with a thin blue camera-visibility rectangle; our white gridded quad read as a "box inside a box". The paper pass is replaced by a camera frame. The right panel is split into Style (top) and Layers (bottom), matching the reference, instead of a stack of large buttons. | Yes — pure presentation. |
 | D20 | 2g | **Landscape enforced at runtime as well as in the manifest.** | The user's device stayed portrait with only the manifest flag, so `MainActivity` also sets `SCREEN_ORIENTATION_LANDSCAPE`. Tool groups now carry Moho-style labels, the Layers panel has a search field and eye/lock indicators, and the timeline exposes its three tab names. | Yes — all decorative; no document behaviour depends on it. |
 | D19 | 2f | **Landscape locked; Freehand and Shape are expandable groups.** | The Moho manual groups tools into Draw / Fill / Layer / Camera / Workspace and exposes one Freehand tool plus separate Rectangle/Oval tools. The user asked for a single expandable brush selector and a single Insert Shape button, so those two groups use flyouts while the rest stay direct buttons. | Yes — each flyout entry is a normal tool selection. |
 | D18 | 2e | **Vector points are visible by default; stroke and fill colours are separate.** | The user could not tell the art was vector, and outlined shapes looked open. Closed ribbons now repeat the first strip pair so loops really close. Anchors/handles are drawn as triangles over the ink. Add Point inserts an anchor on an existing segment, matching the reference Add Point behaviour. | Yes — `Points` toggle; both colours are per-stroke. |
@@ -780,3 +781,17 @@ Bones are **not** required for the face/close-up look:
 
 Masks, point keys and layer parallax stay in V1. Full skeleton rigging, LBS/IK, smart bones and 2.5D multiplane remain out of scope.
 
+
+### 21.4 Behaviour cross-check against the saved Lua scripts
+
+Checked against `from_mohoscripts/` (behaviour only; no code copied).
+
+| Cosmos tool | Reference script | Match today | Gap |
+|---|---|---|---|
+| Freehand | `LF_Pencil`, `SS_LM_Brush` | Moving-average stabilizer, 3 px screen threshold, linear pressure, smooth+simplify on release, auto-close, per-end taper | Only one stabilizer mode (Moho has pulled-string + inertia); no weld to other curves |
+| Add Point | `SS_LM_AddPoint`, `MR_CurveTool` | Tap inserts a stable-id corner anchor on the nearest segment | Moho click-drag extends endpoints and can weld; ours has no drag-to-place |
+| Rectangle / Oval | Moho draw-tools manual | 4 anchors, closed, optional fill and outline | No shift-constrain square/circle or alt-centre |
+| Paint Bucket / Fill | Moho Fill tools, `LK_MaskSettings` | Tap inside a closed shape toggles its own fill colour | Moho fills a selected shape; ours does not use a selected-shape tool |
+| Eraser | `LM_Eraser` | Deletes whole strokes | Moho cuts parts out of a selected shape |
+| Select / Edit points | `AE_TransformPoints`, `LK_SelectPoints`, `AE_Curvature` | Move anchors and handles; lasso selects whole strokes by centroid | No point selection, curvature drag, magnet, shear/bend/noise |
+| Workspace | Moho manual | Two-finger pan/pinch/rotate, fit-to-screen, double-tap fit | No dedicated zoom/rotate/orbit tools |

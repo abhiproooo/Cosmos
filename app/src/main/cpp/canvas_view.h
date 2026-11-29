@@ -58,6 +58,7 @@ public:
     void setBrush(float width, float opacity, uint32_t color);
     void setBrushStyle(float hardness, float taper);
     void setFillColor(uint32_t color) { brushFillColor_ = color; }
+    void setStrokeEnabled(bool on) { strokeEnabled_ = on; }
     void setShowPoints(bool show) { showPoints_ = show; }
 
     /** All brush tuning in one call, so the UI can apply presets atomically. */
@@ -188,6 +189,7 @@ private:
     float brushHardness_ = 0.75f;
     float brushTaper_ = 0.92f;
     uint32_t brushFillColor_ = 0x88F5325Bu;
+    bool strokeEnabled_ = true;
     bool showPoints_ = true;
     std::vector<cosmos::InkVertex> anchorVerts_;
 

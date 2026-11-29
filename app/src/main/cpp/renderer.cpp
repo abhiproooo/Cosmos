@@ -339,10 +339,10 @@ void Renderer::draw(int screenWidth, int screenHeight,
     }
     glClear(GL_COLOR_BUFFER_BIT);
 
-    if (paperProgram_ != 0) {
-        drawPaper(screenWidth, screenHeight, paperWidth, paperHeight,
-                  scale, angle, centerX, centerY);
-    }
+    // Moho shows the working area, not a white paper rectangle: a thin blue
+    // camera frame marks the visible region of the project.
+    drawCameraFrame(screenWidth, screenHeight, paperWidth, paperHeight,
+                    scale, angle, centerX, centerY);
     if (inkProgram_ != 0) {
         drawInk(document, overlay, screenWidth, screenHeight,
                 paperWidth, paperHeight, scale, angle, centerX, centerY);
@@ -405,6 +405,54 @@ void Renderer::drawInk(const cosmos::Document& document,
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glUseProgram(0);
     glDisable(GL_BLEND);
+}
+
+void Renderer::drawCameraFrame(int screenWidth, int screenHeight,
+                               float paperWidth, float paperHeight,
+                               float scale, float angle, float centerX, float centerY) {
+    if (fillProgram_ == 0) {
+        return;
+    }
+    const float t = 1.5f / std::max(scale, 0.02f);
+    const float left = -paperWidth * 0.5f;
+    const float right = paperWidth * 0.5f;
+    const float top = -paperHeight * 0.5f;
+    const float bottom = paperHeight * 0.5f;
+
+    std::vector<cosmos::InkVertex> verts;
+    auto rect = [&](float x0, float y0, float x1, float y1) {
+        verts.push_back({x0, y0, 0.0f, 0.0f});
+        verts.push_back({x1, y0, 0.0f, 0.0f});
+        verts.push_back({x1, y1, 0.0f, 0.0f});
+        verts.push_back({x0, y0, 0.0f, 0.0f});
+        verts.push_back({x1, y1, 0.0f, 0.0f});
+        verts.push_back({x0, y1, 0.0f, 0.0f});
+    };
+    rect(left, top, right, top + t);
+    rect(left, bottom - t, right, bottom);
+    rect(left, top, left + t, bottom);
+    rect(right - t, top, right, bottom);
+
+    glBindBuffer(GL_ARRAY_BUFFER, inkVbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(verts.size() * sizeof(cosmos::InkVertex)),
+                 verts.data(), GL_STREAM_DRAW);
+    glUseProgram(fillProgram_);
+    glUniform2f(fuPaperSize_, paperWidth, paperHeight);
+    glUniform1f(fuScale_, scale);
+    glUniform1f(fuAngle_, angle);
+    glUniform2f(fuCenter_, centerX, centerY);
+    glUniform2f(fuScreen_, static_cast<float>(screenWidth),
+                static_cast<float>(screenHeight));
+    glUniform4f(fuColor_, 0.30f, 0.48f, 0.82f, 0.85f);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE,
+                          static_cast<GLsizei>(sizeof(cosmos::InkVertex)),
+                          reinterpret_cast<const void*>(0));
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(verts.size()));
+    glDisableVertexAttribArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glUseProgram(0);
 }
 
 void Renderer::drawAnchors(int screenWidth, int screenHeight,

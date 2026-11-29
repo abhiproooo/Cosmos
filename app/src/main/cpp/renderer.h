@@ -43,6 +43,11 @@ public:
               const cosmos::Document& document,
               const cosmos::Stroke* overlay);
 
+    /** Thin camera-visibility rectangle on the cream workspace. */
+    void drawCameraFrame(int screenWidth, int screenHeight,
+                         float paperWidth, float paperHeight,
+                         float scale, float angle, float centerX, float centerY);
+
     /** Visible vector anchors and Bezier handles, drawn on top of the ink. */
     void drawAnchors(int screenWidth, int screenHeight,
                      float paperWidth, float paperHeight,

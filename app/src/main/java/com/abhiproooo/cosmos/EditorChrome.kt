@@ -69,6 +69,9 @@ class EditorChrome @JvmOverloads constructor(
     var showPoints: Boolean = true
         private set
 
+    var strokeEnabled: Boolean = true
+        private set
+
     var onToolChanged: ((Tool) -> Unit)? = null
     var onBrushChanged: ((Float, Float, Int) -> Unit)? = null
     var onBrushStyleChanged: ((Float, Float) -> Unit)? = null
@@ -76,6 +79,7 @@ class EditorChrome @JvmOverloads constructor(
     var onStrokeColorChanged: ((Int) -> Unit)? = null
     var onFillColorChanged: ((Int) -> Unit)? = null
     var onShowPointsChanged: ((Boolean) -> Unit)? = null
+    var onStrokeEnabledChanged: ((Boolean) -> Unit)? = null
     var onClear: (() -> Unit)? = null
     var onUndo: (() -> Unit)? = null
     var onRedo: (() -> Unit)? = null
@@ -114,6 +118,19 @@ class EditorChrome @JvmOverloads constructor(
         showPoints = show
         invalidate()
         onShowPointsChanged?.invoke(show)
+    }
+
+    fun setStrokeEnabledValue(on: Boolean) {
+        strokeEnabled = on
+        invalidate()
+        onStrokeEnabledChanged?.invoke(on)
+    }
+
+    private fun applyStyleWidth(x: Float) {
+        brushWidth = 1f + (((x - styleWidthTrack.left) / styleWidthTrack.width())
+            .coerceIn(0f, 1f)) * 119f
+        invalidate()
+        pushBrush()
     }
 
     fun applyPreset(index: Int) {
@@ -254,6 +271,25 @@ class EditorChrome @JvmOverloads constructor(
     private val swatchPopupRect = RectF()
     private val swatchRects = mutableListOf<RectF>()
 
+    // Style panel (top-right) and Layers panel (below it).
+    private val styleFillCheck = RectF()
+    private val styleStrokeCheck = RectF()
+    private val styleFillSwatch = RectF()
+    private val styleStrokeSwatch = RectF()
+    private val styleWidthTrack = RectF()
+    private val styleSwatchRects = mutableListOf<RectF>()
+    private val styleBrushButton = RectF()
+    private val styleResetButton = RectF()
+    private val layersSearchRect = RectF()
+    private val layerRowRect = RectF()
+    private val layerEyeRect = RectF()
+    private val layerLockRect = RectF()
+
+    // Tool options bar checkboxes and shape shortcuts.
+    private val optionAutoFillCheck = RectF()
+    private val optionAutoStrokeCheck = RectF()
+    private val optionShapeRects = mutableListOf<RectF>()
+
     private var lastInsets = ""
 
     // ------------------------------------------------------------------- input
@@ -266,6 +302,10 @@ class EditorChrome @JvmOverloads constructor(
         LIBRARY_CATEGORY, LIBRARY_PRESET, LIBRARY_CLOSE, LIB_PREV, LIB_NEXT,
         LIB_SIZE, LIB_OPACITY, LIB_STABILIZER, LIB_PRESSURE,
         TOGGLE_SMOOTH, TOGGLE_SNAP, TOGGLE_TAPER, TOGGLE_FILL,
+        STYLE_FILL_CHECK, STYLE_STROKE_CHECK, STYLE_FILL_SWATCH,
+        STYLE_STROKE_SWATCH, STYLE_WIDTH, STYLE_SWATCH, STYLE_BRUSH,
+        STYLE_RESET, LAYER_ROW, OPTION_AUTO_FILL, OPTION_AUTO_STROKE,
+        OPTION_SHAPE,
     }
 
     private var press = Press.NONE
@@ -275,6 +315,7 @@ class EditorChrome @JvmOverloads constructor(
     private var draggingOptionOpacity = false
     private var draggingOptionSteady = false
     private var draggingRightOpacity = false
+    private var draggingStyleWidth = false
     private var draggingLibSize = false
     private var draggingLibOpacity = false
     private var draggingLibStabilizer = false
@@ -303,6 +344,17 @@ class EditorChrome @JvmOverloads constructor(
         fitRect.set(w - Theme.dp(6f) - button, undoRect.top, w - Theme.dp(6f), undoRect.bottom)
         resetRect.set(optionsRect.right - Theme.dp(62f), optionsRect.top + Theme.dp(6f),
             optionsRect.right - Theme.dp(8f), optionsRect.bottom - Theme.dp(6f))
+        optionAutoFillCheck.set(optionsRect.left + Theme.dp(6f), optionsRect.top + Theme.dp(8f),
+            optionsRect.left + Theme.dp(18f), optionsRect.top + Theme.dp(20f))
+        optionAutoStrokeCheck.set(optionsRect.left + Theme.dp(6f), optionsRect.top + Theme.dp(28f),
+            optionsRect.left + Theme.dp(18f), optionsRect.top + Theme.dp(40f))
+        optionShapeRects.clear()
+        val shapeNames = listOf(Tool.RECT, Tool.ELLIPSE, Tool.LINE, Tool.PEN)
+        shapeNames.forEachIndexed { i, _ ->
+            val l = optionsRect.left + Theme.dp(26f) + i * Theme.dp(30f)
+            optionShapeRects.add(RectF(l, optionsRect.top + Theme.dp(8f),
+                l + Theme.dp(26f), optionsRect.top + Theme.dp(40f)))
+        }
 
         optionSizeTrack.set(optionsRect.left + Theme.dp(70f), optionsRect.top + Theme.dp(10f),
             resetRect.left - Theme.dp(12f), optionsRect.top + Theme.dp(16f))
@@ -311,18 +363,42 @@ class EditorChrome @JvmOverloads constructor(
         optionSteadyTrack.set(optionsRect.left + Theme.dp(70f), optionsRect.top + Theme.dp(40f),
             resetRect.left - Theme.dp(12f), optionsRect.top + Theme.dp(44f))
 
-        layerRect.set(rightRect.left + Theme.dp(6f), rightRect.top + Theme.dp(46f),
-            rightRect.right - Theme.dp(6f), rightRect.top + Theme.dp(78f))
-        rightOpacityTrack.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(88f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(94f))
-        brushChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(104f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(128f))
-        strokeChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(132f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(156f))
-        fillChipRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(160f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(184f))
-        pointsToggleRect.set(rightRect.left + Theme.dp(12f), rightRect.top + Theme.dp(188f),
-            rightRect.right - Theme.dp(12f), rightRect.top + Theme.dp(212f))
+        // Style panel: Fill / Stroke checkboxes + swatches + Width.
+        styleFillCheck.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(22f),
+            rightRect.left + Theme.dp(20f), rightRect.top + Theme.dp(34f))
+        styleFillSwatch.set(rightRect.left + Theme.dp(24f), rightRect.top + Theme.dp(21f),
+            rightRect.left + Theme.dp(44f), rightRect.top + Theme.dp(35f))
+        styleStrokeCheck.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(38f),
+            rightRect.left + Theme.dp(20f), rightRect.top + Theme.dp(50f))
+        styleStrokeSwatch.set(rightRect.left + Theme.dp(24f), rightRect.top + Theme.dp(37f),
+            rightRect.left + Theme.dp(44f), rightRect.top + Theme.dp(51f))
+        styleWidthTrack.set(rightRect.left + Theme.dp(50f), rightRect.top + Theme.dp(43f),
+            rightRect.right - Theme.dp(10f), rightRect.top + Theme.dp(48f))
+
+        styleSwatchRects.clear()
+        val sw = Theme.dp(26f)
+        val sh = Theme.dp(10f)
+        Theme.swatches.forEachIndexed { index, _ ->
+            val c = index % 4
+            val r = index / 4
+            val x = rightRect.left + Theme.dp(8f) + c * sw
+            val y = rightRect.top + Theme.dp(60f) + r * (sh + Theme.dp(3f))
+            styleSwatchRects.add(RectF(x, y, x + sw - Theme.dp(3f), y + sh))
+        }
+        styleBrushButton.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(90f),
+            rightRect.right - Theme.dp(8f), rightRect.top + Theme.dp(108f))
+        styleResetButton.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(110f),
+            rightRect.right - Theme.dp(8f), rightRect.top + Theme.dp(124f))
+
+        // Layers panel below Style.
+        layersSearchRect.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(134f),
+            rightRect.right - Theme.dp(8f), rightRect.top + Theme.dp(150f))
+        layerRowRect.set(rightRect.left + Theme.dp(6f), rightRect.top + Theme.dp(156f),
+            rightRect.right - Theme.dp(6f), rightRect.top + Theme.dp(184f))
+        layerEyeRect.set(layerRowRect.right - Theme.dp(38f), layerRowRect.centerY() - Theme.dp(6f),
+            layerRowRect.right - Theme.dp(24f), layerRowRect.centerY() + Theme.dp(6f))
+        layerLockRect.set(layerRowRect.right - Theme.dp(20f), layerRowRect.centerY() - Theme.dp(6f),
+            layerRowRect.right - Theme.dp(8f), layerRowRect.centerY() + Theme.dp(6f))
 
         val panelBottom = h - timelineH
         finishRect.set(optionsRect.right - Theme.dp(210f), optionsRect.top + Theme.dp(8f),
@@ -355,7 +431,7 @@ class EditorChrome @JvmOverloads constructor(
         val groups = listOf(
             "Draw" to listOf("edit", "point", "freehand", "eraser", "shape"),
             "Fill" to listOf("fill", "eyedropper", "lasso"),
-            "Workspace" to listOf("pan", "fit"),
+            "Workspace" to listOf("pan", "fit", "points"),
         )
         var y = titleH
         groups.forEach { (label, names) ->
@@ -523,7 +599,7 @@ class EditorChrome @JvmOverloads constructor(
             "edit" to Icon.NODE, "point" to Icon.PEN, "freehand" to Icon.BRUSH,
             "eraser" to Icon.ERASER, "shape" to Icon.SHAPE, "fill" to Icon.FILL,
             "eyedropper" to Icon.EYEDROPPER, "lasso" to Icon.LASSO,
-            "pan" to Icon.MOVE, "fit" to Icon.FIT,
+            "pan" to Icon.MOVE, "fit" to Icon.FIT, "points" to Icon.SWATCH,
         )
         buttons.forEach { (name, icon) ->
             val rect = toolButtons[name] ?: return@forEach
@@ -561,81 +637,134 @@ class EditorChrome @JvmOverloads constructor(
         }
     }
 
+    private fun drawCheck(canvas: Canvas, rect: RectF, on: Boolean, label: String) {
+        fill.color = if (on) Theme.accent else Theme.elevatedHigh
+        canvas.drawRoundRect(rect, Theme.dp(3f), Theme.dp(3f), fill)
+        if (on) {
+            stroke.color = Color.WHITE
+            stroke.strokeWidth = Theme.dp(1.7f)
+            canvas.drawLine(rect.left + Theme.dp(2f), rect.centerY(),
+                rect.centerX() - Theme.dp(1f), rect.bottom - Theme.dp(2f), stroke)
+            canvas.drawLine(rect.centerX() - Theme.dp(1f), rect.bottom - Theme.dp(2f),
+                rect.right - Theme.dp(2f), rect.top + Theme.dp(2f), stroke)
+            stroke.strokeWidth = Theme.dp(1.5f)
+        }
+        smallPaint.color = Theme.text
+        canvas.drawText(label, rect.right + Theme.dp(4f),
+            rect.centerY() + Theme.dp(3f), smallPaint)
+    }
+
     private fun drawOptions(canvas: Canvas) {
         fill.color = Theme.elevated
         canvas.drawRect(optionsRect, fill)
-        val label = when {
-            selectionCount > 0 -> "$selectionCount selected"
-            penPathOpen -> "Path in progress"
-            else -> activeTool.label
+
+        drawCheck(canvas, optionAutoFillCheck, tuning.fill, "Auto-fill")
+        drawCheck(canvas, optionAutoStrokeCheck, strokeEnabled, "Auto-stroke")
+
+        val shapeTools = listOf(Tool.RECT, Tool.ELLIPSE, Tool.LINE, Tool.PEN)
+        val shapeIcons = listOf(Icon.RECT, Icon.ELLIPSE, Icon.LINE, Icon.PEN)
+        optionShapeRects.forEachIndexed { index, rect ->
+            val selected = activeTool == shapeTools[index]
+            if (selected) {
+                fill.color = Theme.accent
+                canvas.drawRoundRect(rect, Theme.dp(5f), Theme.dp(5f), fill)
+            }
+            Icons.draw(canvas, shapeIcons[index], rect.centerX(), rect.centerY(),
+                Theme.dp(5f), if (selected) Color.WHITE else Theme.icon, fill, stroke, path)
         }
-        smallPaint.color = Theme.text
-        canvas.drawText(label, optionsRect.left + Theme.dp(6f),
-            optionsRect.top + Theme.dp(16f), smallPaint)
+
+        smallPaint.color = Theme.textDim
+        canvas.drawText("H: ${brushWidth.toInt()}", resetRect.left - Theme.dp(84f),
+            optionsRect.top + Theme.dp(20f), smallPaint)
+        canvas.drawText("V: ${brushWidth.toInt()}", resetRect.left - Theme.dp(84f),
+            optionsRect.top + Theme.dp(36f), smallPaint)
 
         if (selectionCount > 0 || penPathOpen) {
             if (penPathOpen) drawAction(canvas, finishRect, "Finish", Theme.selection)
             drawAction(canvas, deleteRect, "Delete", Theme.accent)
             drawAction(canvas, deselectRect, "Done", Theme.elevatedHigh, Theme.iconDim)
-        } else {
-            drawSlider(canvas, "Size", optionSizeTrack, (brushWidth - 1f) / 119f,
-                brushWidth.toInt().toString())
-            drawSlider(canvas, "Opacity", optionOpacityTrack, (brushOpacity - 0.05f) / 0.95f,
-                "${(brushOpacity * 100).toInt()}%")
-            drawSlider(canvas, "Steady", optionSteadyTrack, tuning.stabilizer / 0.95f, "")
-            fill.color = Theme.elevatedHigh
-            canvas.drawRoundRect(resetRect, Theme.dp(7f), Theme.dp(7f), fill)
-            smallPaint.color = Theme.icon
-            smallPaint.textAlign = Paint.Align.CENTER
-            canvas.drawText("Reset", resetRect.centerX(), resetRect.centerY() + Theme.dp(3f), smallPaint)
-            smallPaint.textAlign = Paint.Align.LEFT
+            return
         }
+
+        fill.color = Theme.elevatedHigh
+        canvas.drawRoundRect(resetRect, Theme.dp(7f), Theme.dp(7f), fill)
+        smallPaint.color = Theme.icon
+        smallPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText("Reset", resetRect.centerX(), resetRect.centerY() + Theme.dp(3f), smallPaint)
+        smallPaint.textAlign = Paint.Align.LEFT
     }
 
     private fun drawRightPanel(canvas: Canvas) {
         fill.color = Theme.elevated
         canvas.drawRect(rightRect, fill)
-        smallPaint.color = Theme.text
-        canvas.drawText("Layers", rightRect.left + Theme.dp(10f),
-            rightRect.top + Theme.dp(20f), titlePaint)
+
+        titlePaint.color = Theme.text
+        canvas.drawText("Style", rightRect.left + Theme.dp(8f),
+            rightRect.top + Theme.dp(16f), titlePaint)
+
+        drawCheck(canvas, styleFillCheck, tuning.fill, "Fill")
+        fill.color = fillColor
+        canvas.drawRoundRect(styleFillSwatch, Theme.dp(3f), Theme.dp(3f), fill)
+        stroke.color = Theme.divider
+        canvas.drawRoundRect(styleFillSwatch, Theme.dp(3f), Theme.dp(3f), stroke)
+
+        drawCheck(canvas, styleStrokeCheck, strokeEnabled, "Stroke")
+        fill.color = strokeColor
+        canvas.drawRoundRect(styleStrokeSwatch, Theme.dp(3f), Theme.dp(3f), fill)
+        canvas.drawRoundRect(styleStrokeSwatch, Theme.dp(3f), Theme.dp(3f), stroke)
+
+        smallPaint.color = Theme.textDim
+        canvas.drawText("Width", rightRect.left + Theme.dp(8f),
+            rightRect.top + Theme.dp(50f), smallPaint)
+        drawSlider(canvas, "", styleWidthTrack, (brushWidth - 1f) / 119f, "")
+
+        smallPaint.color = Theme.textDim
+        canvas.drawText("Swatches", rightRect.left + Theme.dp(8f),
+            rightRect.top + Theme.dp(58f), smallPaint)
+        styleSwatchRects.forEachIndexed { index, rect ->
+            fill.color = Theme.swatches[index]
+            canvas.drawRoundRect(rect, Theme.dp(2f), Theme.dp(2f), fill)
+            if (colorTarget == 0 && Theme.swatches[index] == strokeColor ||
+                colorTarget == 1 && Theme.swatches[index] == fillColor
+            ) {
+                stroke.color = Theme.accent
+                canvas.drawRoundRect(rect, Theme.dp(2f), Theme.dp(2f), stroke)
+            }
+        }
 
         fill.color = Theme.elevatedHigh
-        canvas.drawRoundRect(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(24f),
-            rightRect.right - Theme.dp(8f), rightRect.top + Theme.dp(42f),
-            Theme.dp(5f), Theme.dp(5f), fill)
+        canvas.drawRoundRect(styleBrushButton, Theme.dp(6f), Theme.dp(6f), fill)
+        canvas.drawRoundRect(styleResetButton, Theme.dp(6f), Theme.dp(6f), fill)
+        smallPaint.color = Theme.text
+        smallPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText("Brush", styleBrushButton.centerX(),
+            styleBrushButton.centerY() + Theme.dp(3f), smallPaint)
+        canvas.drawText("Reset", styleResetButton.centerX(),
+            styleResetButton.centerY() + Theme.dp(3f), smallPaint)
+        smallPaint.textAlign = Paint.Align.LEFT
+
+        titlePaint.color = Theme.text
+        canvas.drawText("Layers", rightRect.left + Theme.dp(8f),
+            rightRect.top + Theme.dp(136f), titlePaint)
+        fill.color = Theme.surface
+        canvas.drawRoundRect(layersSearchRect, Theme.dp(5f), Theme.dp(5f), fill)
         smallPaint.color = Theme.textDim
-        canvas.drawText("Name contains...", rightRect.left + Theme.dp(14f),
-            rightRect.top + Theme.dp(36f), smallPaint)
+        canvas.drawText("Name contains...", layersSearchRect.left + Theme.dp(6f),
+            layersSearchRect.centerY() + Theme.dp(3f), smallPaint)
 
         fill.color = Theme.selection
-        canvas.drawRoundRect(layerRect, Theme.dp(7f), Theme.dp(7f), fill)
+        canvas.drawRoundRect(layerRowRect, Theme.dp(6f), Theme.dp(6f), fill)
+        fill.color = Theme.audio
+        canvas.drawRoundRect(layerRowRect.left + Theme.dp(6f), layerRowRect.centerY() - Theme.dp(5f),
+            layerRowRect.left + Theme.dp(16f), layerRowRect.centerY() + Theme.dp(5f),
+            Theme.dp(2f), Theme.dp(2f), fill)
         smallPaint.color = Color.WHITE
-        canvas.drawText("Layer 1", layerRect.left + Theme.dp(10f),
-            layerRect.centerY() + Theme.dp(3f), smallPaint)
-        // Eye (visible) and padlock (unlocked) indicators, as in Moho's Layers.
-        canvas.drawOval(
-            layerRect.right - Theme.dp(34f), layerRect.centerY() - Theme.dp(5f),
-            layerRect.right - Theme.dp(24f), layerRect.centerY() + Theme.dp(5f), fill)
-        canvas.drawRoundRect(
-            layerRect.right - Theme.dp(18f), layerRect.centerY() - Theme.dp(4f),
-            layerRect.right - Theme.dp(8f), layerRect.centerY() + Theme.dp(5f),
-            Theme.dp(2f), Theme.dp(2f), stroke)
-
-        smallPaint.color = Theme.textDim
-        canvas.drawText("Style", rightRect.left + Theme.dp(10f),
-            rightRect.top + Theme.dp(96f), smallPaint)
-        drawSlider(canvas, "", rightOpacityTrack, (brushOpacity - 0.05f) / 0.95f,
-            "${(brushOpacity * 100).toInt()}%")
-        drawColourChip(canvas, brushChipRect, Theme.accent, "Brush")
-        drawColourChip(canvas, strokeChipRect, strokeColor, "Stroke")
-        drawColourChip(canvas, fillChipRect, fillColor, "Fill")
-        fill.color = if (showPoints) Theme.accent else Theme.elevatedHigh
-        canvas.drawRoundRect(pointsToggleRect, Theme.dp(8f), Theme.dp(8f), fill)
-        smallPaint.color = if (showPoints) Color.WHITE else Theme.textDim
-        smallPaint.textAlign = Paint.Align.CENTER
-        canvas.drawText("Points", pointsToggleRect.centerX(),
-            pointsToggleRect.centerY() + Theme.dp(3f), smallPaint)
-        smallPaint.textAlign = Paint.Align.LEFT
+        canvas.drawText("Layer 1", layerRowRect.left + Theme.dp(22f),
+            layerRowRect.centerY() + Theme.dp(3f), smallPaint)
+        fill.color = Color.WHITE
+        canvas.drawOval(layerEyeRect, fill)
+        stroke.color = Color.WHITE
+        canvas.drawRoundRect(layerLockRect, Theme.dp(2f), Theme.dp(2f), stroke)
         smallPaint.color = Theme.textDim
     }
 
@@ -880,6 +1009,7 @@ class EditorChrome @JvmOverloads constructor(
                                 "lasso" -> { pressedTool = Tool.LASSO; Press.TOOL }
                                 "pan" -> { pressedTool = Tool.PAN; Press.TOOL }
                                 "fit" -> Press.FIT
+                                "points" -> Press.POINTS_TOGGLE
                                 else -> Press.NONE
                             }
                         }
@@ -900,14 +1030,14 @@ class EditorChrome @JvmOverloads constructor(
                     } else {
                         when {
                             resetRect.contains(x, y) -> press = Press.RESET
-                            sliderHit(optionSizeTrack, x, y) -> {
-                                draggingOptionSize = true; applyOptionSize(x)
-                            }
-                            sliderHit(optionOpacityTrack, x, y) -> {
-                                draggingOptionOpacity = true; applyOptionOpacity(x)
-                            }
-                            sliderHit(optionSteadyTrack, x, y) -> {
-                                draggingOptionSteady = true; applyOptionSteady(x)
+                            optionAutoFillCheck.contains(x, y) -> press = Press.OPTION_AUTO_FILL
+                            optionAutoStrokeCheck.contains(x, y) -> press = Press.OPTION_AUTO_STROKE
+                            else -> {
+                                val i = optionShapeRects.indexOfFirst { it.contains(x, y) }
+                                if (i >= 0) {
+                                    pressedIndex = i
+                                    press = Press.OPTION_SHAPE
+                                }
                             }
                         }
                     }
@@ -916,16 +1046,26 @@ class EditorChrome @JvmOverloads constructor(
 
                 if (rightRect.contains(x, y)) {
                     when {
-                        strokeChipRect.contains(x, y) -> {
-                            colorTarget = 0; swatchOpen = true; layoutChrome(); invalidate()
+                        styleFillCheck.contains(x, y) -> press = Press.STYLE_FILL_CHECK
+                        styleStrokeCheck.contains(x, y) -> press = Press.STYLE_STROKE_CHECK
+                        styleFillSwatch.contains(x, y) -> {
+                            colorTarget = 1; press = Press.STYLE_FILL_SWATCH
                         }
-                        fillChipRect.contains(x, y) -> {
-                            colorTarget = 1; swatchOpen = true; layoutChrome(); invalidate()
+                        styleStrokeSwatch.contains(x, y) -> {
+                            colorTarget = 0; press = Press.STYLE_STROKE_SWATCH
                         }
-                        pointsToggleRect.contains(x, y) -> press = Press.POINTS_TOGGLE
-                        brushChipRect.contains(x, y) -> press = Press.BRUSH_CHIP
-                        sliderHit(rightOpacityTrack, x, y) -> {
-                            draggingRightOpacity = true; applyRightOpacity(x)
+                        sliderHit(styleWidthTrack, x, y) -> {
+                            draggingStyleWidth = true; applyStyleWidth(x)
+                        }
+                        styleBrushButton.contains(x, y) -> press = Press.BRUSH_CHIP
+                        styleResetButton.contains(x, y) -> press = Press.STYLE_RESET
+                        layerRowRect.contains(x, y) -> press = Press.LAYER_ROW
+                        else -> {
+                            val i = styleSwatchRects.indexOfFirst { it.contains(x, y) }
+                            if (i >= 0) {
+                                pressedIndex = i
+                                press = Press.STYLE_SWATCH
+                            }
                         }
                     }
                     return true
@@ -945,6 +1085,7 @@ class EditorChrome @JvmOverloads constructor(
                 if (draggingOptionOpacity) { applyOptionOpacity(x); return true }
                 if (draggingOptionSteady) { applyOptionSteady(x); return true }
                 if (draggingRightOpacity) { applyRightOpacity(x); return true }
+                if (draggingStyleWidth) { applyStyleWidth(x); return true }
                 if (draggingLibSize) { applyLibSize(x); return true }
                 if (draggingLibOpacity) { applyLibOpacity(x); return true }
                 if (draggingLibStabilizer) { applyLibStabilizer(x); return true }
@@ -972,6 +1113,36 @@ class EditorChrome @JvmOverloads constructor(
                     Press.DELETE -> onDeleteSelection?.invoke()
                     Press.DESELECT -> onDeselect?.invoke()
                     Press.POINTS_TOGGLE -> setShowPointsValue(!showPoints)
+                    Press.OPTION_AUTO_FILL, Press.STYLE_FILL_CHECK -> updateTuning {
+                        it.copy(fill = !it.fill)
+                    }
+                    Press.OPTION_AUTO_STROKE, Press.STYLE_STROKE_CHECK ->
+                        setStrokeEnabledValue(!strokeEnabled)
+                    Press.OPTION_SHAPE -> {
+                        listOf(Tool.RECT, Tool.ELLIPSE, Tool.LINE, Tool.PEN)
+                            .getOrNull(pressedIndex)?.let { selectTool(it) }
+                    }
+                    Press.STYLE_FILL_SWATCH -> {
+                        colorTarget = 1; swatchOpen = true; layoutChrome(); invalidate()
+                    }
+                    Press.STYLE_STROKE_SWATCH -> {
+                        colorTarget = 0; swatchOpen = true; layoutChrome(); invalidate()
+                    }
+                    Press.STYLE_SWATCH -> {
+                        Theme.swatches.getOrNull(pressedIndex)?.let {
+                            if (colorTarget == 0) setColor(it) else setFillColorValue(it)
+                        }
+                        swatchOpen = false
+                        invalidate()
+                    }
+                    Press.STYLE_RESET -> {
+                        brushWidth = 4f
+                        brushOpacity = 0.85f
+                        setColor(Color.parseColor("#101014"))
+                        setFillColorValue(Color.parseColor("#88F5325B"))
+                        invalidate()
+                        pushBrush()
+                    }
                     Press.BRUSH_CHIP -> {
                         brushLibraryOpen = true; flyout = Flyout.NONE
                         layoutChrome(); invalidate()
@@ -1019,7 +1190,9 @@ class EditorChrome @JvmOverloads constructor(
                     Press.STROKE_CHIP, Press.FILL_CHIP, Press.FREEHAND, Press.SHAPE,
                     Press.OPTION_SIZE, Press.OPTION_OPACITY, Press.OPTION_STEADY,
                     Press.RIGHT_OPACITY, Press.LIB_SIZE, Press.LIB_OPACITY,
-                    Press.LIB_STABILIZER, Press.LIB_PRESSURE, Press.NONE -> Unit
+                    Press.LIB_STABILIZER, Press.LIB_PRESSURE,
+                    Press.STYLE_WIDTH, Press.LAYER_ROW, Press.POINTS_TOGGLE,
+                    Press.STYLE_BRUSH, Press.NONE -> Unit
                 }
                 press = Press.NONE
                 pressedTool = null

@@ -82,6 +82,11 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         requestFrame()
     }
 
+    fun setStrokeEnabled(on: Boolean) {
+        nativeSetStrokeEnabled(on)
+        requestFrame()
+    }
+
     fun setShowPoints(show: Boolean) {
         nativeSetShowPoints(show)
         requestFrame()
@@ -242,6 +247,7 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     private external fun nativeSetBrushStyle(hardness: Float, taper: Float)
     private external fun nativeSetFillColor(color: Int)
     private external fun nativeSetShowPoints(show: Boolean)
+    private external fun nativeSetStrokeEnabled(on: Boolean)
     private external fun nativeSetTuning(
         stabilizer: Float, pressureAmount: Float, simplify: Boolean,
         snap: Boolean, snapRadiusPx: Float,

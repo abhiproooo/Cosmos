@@ -616,7 +616,7 @@ void CanvasView::beginStroke(float px, float py, float pressure) {
     activeStroke_ = cosmos::Stroke();
     activeStroke_.id = document_.newId();
     activeStroke_.brush = static_cast<uint32_t>(tool_);
-    activeStroke_.color = brushColor_;
+    activeStroke_.color = strokeEnabled_ ? brushColor_ : (brushColor_ & 0x00FFFFFFu);
     activeStroke_.fillColor = brushFillColor_;
     activeStroke_.width = brushWidth_;
     activeStroke_.opacity = brushOpacity_;
@@ -956,7 +956,7 @@ void CanvasView::commitPen(bool closed) {
     cosmos::Stroke stroke;
     stroke.id = document_.newId();
     stroke.brush = kToolPen;
-    stroke.color = brushColor_;
+    stroke.color = strokeEnabled_ ? brushColor_ : (brushColor_ & 0x00FFFFFFu);
     stroke.fillColor = brushFillColor_;
     stroke.width = brushWidth_;
     stroke.opacity = brushOpacity_;
@@ -1113,7 +1113,7 @@ void CanvasView::updateShape(float px, float py) {
 cosmos::Stroke CanvasView::shapeStroke() const {
     cosmos::Stroke stroke;
     stroke.brush = static_cast<uint32_t>(tool_);
-    stroke.color = brushColor_;
+    stroke.color = strokeEnabled_ ? brushColor_ : (brushColor_ & 0x00FFFFFFu);
     stroke.fillColor = brushFillColor_;
     stroke.width = brushWidth_;
     stroke.opacity = brushOpacity_;
