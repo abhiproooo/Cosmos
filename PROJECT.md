@@ -97,7 +97,7 @@ Legend: ✅ done · 🚧 in progress · ⏸ awaiting approval · ⬜ not started
 | 2026-11-29 | 1 | PASS | [run 46232501828](https://github.com/abhiproooo/Cosmos/actions/runs/46232501828) · 807.7 KB |
 | 2026-11-29 | 1b | PASS | [run 46233722488](https://github.com/abhiproooo/Cosmos/actions/runs/46233722488) |
 | 2026-11-29 | 2 | ⏸ awaiting your check | [run 46255680540](https://github.com/abhiproooo/Cosmos/actions/runs/46255680540) · `cosmos-debug-apk` 1.19 MB · first-try green |
-| 2026-11-29 | 2 fix | ⏸ awaiting your check | Black canvas on device: paper fragment shader used `smoothstep(vec2, float, vec2)`, which GLSL ES 3.00 does not define. `Renderer::init()` failed → `draw()` bailed → black surface while touch still recorded strokes. Fixed to `smoothstep(vec2, vec2, vec2)`; a missing pass now degrades instead of blanking, and the top bar shows `GL error N`. |
+| 2026-11-29 | 2 fix | ⏸ awaiting your check | Black canvas on device: paper fragment shader used `smoothstep(vec2, float, vec2)`, which GLSL ES 3.00 does not define. `Renderer::init()` failed → `draw()` bailed → black surface while touch still recorded strokes. Fixed to `smoothstep(vec2, vec2, vec2)`; a missing pass now degrades instead of blanking, and the top bar shows `GL error N`. [run 46259022366](https://github.com/abhiproooo/Cosmos/actions/runs/46259022366) · `cosmos-debug-apk` 1.19 MB · green first try. |
 
 ### How to watch
 
