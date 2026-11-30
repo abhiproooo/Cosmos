@@ -9,19 +9,24 @@ An Android **vector drawing + frame-by-frame animation** app with a **C++ core**
 
 ## Why
 
-- **Brush feel** in the class of ibis Paint (low latency, pressure, stabilization, no dropped points).
-- **Frame tools** in the class of FlipaClip (timeline, frame select/duplicate/hold, onion skin, playback, FPS).
+- **Single reference: Moho Pro vector drawing** — the working area is a 3D space; layers sit at different Z depths and the camera can push in, pan and orbit. No other app is a UI or behaviour reference from now on.
 - **Vector-first**: strokes are points, never pixels, so they stay editable, deformable, and machine-writable.
 - **Agent-drivable** over MCP (`stroke.draw`, `frame.add`, `export.*`) as a first-class path, not a bolt-on.
 - **Permissive licenses only** — no GPL/LGPL/commercial terms.
 - **Low power** — event-driven, idle = 0% CPU, no thermal runaway.
 
+## Locked direction (do not reopen without explicit instruction)
+
+**Moho Pro, vector drawing only, in a 3D working space.** That is the single reference for UI, tools and behaviour. The app is landscape-locked. The artist draws vector strokes on layers that have depth (`z`) and X/Y rotation, viewed through a perspective camera that can orbit. Parallax and fake depth come from layer placement and camera movement — not from bones or Grease Pencil. The agent can issue the same drawing commands through MCP.
+
+Explicitly abandoned: ibis Paint palette layout, FlipaClip chrome, Blender Grease Pencil emulation, any further "which app should we copy" debate.
+
 ## Version split (locked)
 
 | Version | Scope | Status |
 |---|---|---|
-| **V1** | Vector drawing, layers, frames/timeline, onion skin, audio + lipsync, camera, export, MCP, plugins | **building now** |
-| **V2** | Bones, LBS skinning, IK, smart bones, 2.5D multiplane | **out of scope** — not scheduled, not planned, not mentioned in V1 code |
+| **V1** | Moho-style **vector drawing in a 3D working space** (layer Z depth + perspective camera + orbit), layers, frames/timeline, onion skin, audio + lipsync, camera, export, MCP, plugins. The agent draws on command through the same core API. | **building now** |
+| **V2** | Bones, LBS skinning, IK, smart bones, full rig-driven 2.5D, Blender Grease Pencil compatibility | **out of scope** — not scheduled, not planned, not mentioned in V1 code |
 
 V1 must not foreclose V2, but it must not build any of it either. The only reserved slots are:
 
@@ -40,11 +45,15 @@ V1 must not foreclose V2, but it must not build any of it either. The only reser
 | **L5** | **MCP is a first-class surface**, not a late add-on. |
 | **L6** | **One tool bus.** Core commands, plugins, and MCP all speak the same JSON-RPC. A plugin is a process, not a native ABI. |
 | **L7** | **AI drawing is not in the core.** Image generation, propagation, and lipsync alignment ship as plugins over the bus. |
-| **L8** | **UI targets**: ibis-style floating tool palette + FlipaClip-style timeline. Dark surfaces, one accent (`#F5325B`). |
+| **L8** | **Retired.** Replaced by L11/L13 — ibis and FlipaClip are no longer references. |
 | **L9** | **Production budget**: draft preview of 1 min ≤ 30 s; final 1080p of 1 min ≤ 15 min; export of existing art ≤ 30 s. |
 | **L10** | **Vectors all the way down.** Strokes are anchors with stable ids (freehand samples are anchors without handles). The Bezier densifier + ribbon mesh is the only route to geometry; no raster buffer exists in the document. |
 | **L12** | **Landscape only.** Cosmos is locked to horizontal orientation because the Moho workflow needs a wide canvas with left tools, right panels and a bottom timeline. |
-| **L11** | **Moho-style workspace is the UI target.** Top tool bar, centre canvas, right Layers panel, bottom timeline. The earlier ibis floating palette is retained as the "Tools" popup only. |
+| **L11** | **Moho-style workspace is the UI target.** Left grouped tool column, centre canvas, right Style + Layers panels, bottom timeline. Landscape only. |
+| **L13** | **Single locked direction: Moho Pro vector drawing in 3D space.** No more switching references. No ibis, no FlipaClip, no Blender Grease Pencil. Every new feature is judged against how Moho Pro handles vector art in a 3D working area. |
+| **L14** | **3D workspace is in V1.** Layers get `z`, `rotX`, `rotY`; the camera becomes perspective with orbit. This is for parallax and fake depth, not skeleton animation. Bones, weights, IK and smart bones remain banned by L4. |
+| **L15** | **Point removal is safe by construction.** `simplifyStroke()` runs only on freehand strokes (handle-less anchors) and only removes a point whose distance to the segment between its neighbours is within tolerance. Pen paths and shaped paths with Bezier handles are **never** simplified. Kept points keep their stable ids; removed ids are never reused. |
+| **L16** | **The agent draws on command.** MCP/tools call the same C++ core API as touch. No separate AI drawing implementation inside the core. |
 
 ## Stack
 
@@ -90,13 +99,14 @@ Legend: ✅ done · 🚧 in progress · ⏸ awaiting approval · ⬜ not started
 | 2g | **Closer Moho match + real landscape lock** | runtime orientation lock in `MainActivity`, grouped tool column with Draw/Fill/Workspace labels, Layers search + eye/lock indicators, timeline tabs (Channels/Sequencer/Motion Graph) and onion-skin chips, cream workspace + blue camera border | ⏸ | Device opens landscape only; left column shows group labels; right panel has search field and layer indicators; timeline shows the three tabs |
 | 2h | **Moho canvas + Style/Layers panels** | removed the white paper box; cream workspace with thin blue camera frame; right panel rebuilt as Style (Fill/Stroke checkboxes, swatches, Width, Brush) above Layers (search, layer row with eye/lock); tool-options bar uses Auto-fill/Auto-stroke checkboxes and shape shortcuts | ⏸ | Canvas is cream with a blue outline, not a white rectangle; right panel shows Style then Layers, not four big buttons |
 | 2i | **Transform / Curvature / Eraser+** | from `AE_TransformPoints`, `MP_Curvature`, `LM_Eraser` and `HS_SplitSegment`: Move/Scale/Rotate points tool, curvature drag tool, eraser that cuts a shape into pieces instead of deleting it | 🚧 | Transform drag scales/rotates a stroke; Curvature drag rounds/sharpens handles; Eraser splits a stroke, undo restores |
+| 2j | **3D vector workspace** | layer `z`, `rotX`, `rotY`; perspective camera; orbit navigation; depth-sorted compositing; camera keys reserved | ⬜ | Two shapes on different Z layers shift at different rates when the camera orbits; drawing still produces editable vector points |
 | 3 | Layers | add/rename/hide/lock/opacity/merge/delete, layer panel, image import, dirty-rect cache | ⬜ | 8 layers, hide one → instant, only that layer recomposites |
 | 4 | Frames & timeline | add/duplicate/delete/hold/select/reorder, filmstrip matrix, FPS | ⬜ | 100-frame doc; tap a frame → canvas switches; drag reorders |
 | 5 | Onion skin + playback + audio | prev/next onion, tint, opacity, loop playback, scrub, audio import + waveform | ⬜ | Play at 12 fps; 120 frames in 10 s, no skipped frame; waveform matches audio |
 | 6 | MCP + plugin bus | JSON-RPC over loopback `127.0.0.1:8765`, tool surface, plugin host + manifest | ⬜ | `adb forward` → agent draws 10 frames → export; drop a plugin folder → new tool appears |
 | 7 | Lipsync | mouth chart asset, phoneme track, step-interpolated mouth keys, auto-align | ⬜ | Import a line of dialogue → mouth shapes land on the right frames |
 | 8 | Camera + export | keyed pan/zoom/rotate per shot, PNG sequence with alpha, MP4, GIF | ⬜ | Exported PNG is pixel-identical to the canvas; 1 min exports ≤ 30 s |
-| 9 | Parity tuning | brush feel vs ibis, timeline UX vs FlipaClip, motion/haptics | ⬜ | Side-by-side video: no visible latency or skipping |
+| 9 | Moho parity + polish | motion/haptics, exact panel spacing, tool icon set, no other app references | ⬜ | UI no longer overlaps; tools behave like the Moho reference; idle = 0 fps |
 
 **Stop gate:** after every phase the agent stops, reports, and waits for your explicit approval.
 

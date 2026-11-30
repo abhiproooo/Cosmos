@@ -477,6 +477,7 @@ A release candidate ships only when:
 | D14 | 2c | **Freehand input is stabilized, smoothed and simplified before it becomes vector art.** | Moho's reference freehand tools never store raw finger noise: they steady the pointer in screen space, append only every ~3 screen px, then smooth and simplify once on release. Our raw sampling produced shaky lines with hundreds of anchors. The parameters are exposed so the user can dial any of it back. | Yes — every setting is a slider/toggle. |
 | D15 | 2c | **A closed stroke can be filled with a solid colour; taper is opt-in.** | Closed shapes are the foundation for masks, point-key deformation and later AI shape editing. Forced taper made every stroke look needle-ended. Moho's taper defaults off, so ours does too. | Yes — `Stroke::filled` and the taper flags are per-stroke. |
 | D16 | 2d | **UI target changed from ibis/FlipaClip to the Moho workspace.** | The user chose the full Moho layout: title + tool bar on top, canvas in the middle, Layers panel on the right, tool settings above the timeline, timeline at the bottom. Panels that have no feature yet are placeholders. The ibis-style card survives only as the "Tools" popup. | Yes — it is one Kotlin view; native insets are now four-sided. |
+| D22 | direction | **The single reference is Moho Pro vector drawing in a 3D working space.** ibis Paint, FlipaClip and Blender Grease Pencil are abandoned. Layer Z depth + perspective camera + orbit are in V1; bones and rig-driven 2.5D stay out. Point simplification is restricted to freehand anchor lists so removing samples cannot flatten a Bezier curve. |
 | D21 | 2h | **The canvas shows the working area, not a paper rectangle.** | The reference screenshot has a cream working area with a thin blue camera-visibility rectangle; our white gridded quad read as a "box inside a box". The paper pass is replaced by a camera frame. The right panel is split into Style (top) and Layers (bottom), matching the reference, instead of a stack of large buttons. | Yes — pure presentation. |
 | D20 | 2g | **Landscape enforced at runtime as well as in the manifest.** | The user's device stayed portrait with only the manifest flag, so `MainActivity` also sets `SCREEN_ORIENTATION_LANDSCAPE`. Tool groups now carry Moho-style labels, the Layers panel has a search field and eye/lock indicators, and the timeline exposes its three tab names. | Yes — all decorative; no document behaviour depends on it. |
 | D19 | 2f | **Landscape locked; Freehand and Shape are expandable groups.** | The Moho manual groups tools into Draw / Fill / Layer / Camera / Workspace and exposes one Freehand tool plus separate Rectangle/Oval tools. The user asked for a single expandable brush selector and a single Insert Shape button, so those two groups use flyouts while the rest stay direct buttons. | Yes — each flyout entry is a normal tool selection. |
@@ -600,10 +601,13 @@ A plugin = folder with `manifest.json` + an executable. It may add tools, menu e
 raw touch (all historical samples)
   → moving-average stabilizer, screen space, default blend 0.77
   → append point only after > 3 screen px
-  → on release: smoothStroke (3-point, 0.25 blend) + simplifyStroke (RDP, 2 screen px)
+  → on release: smoothStroke (3-point, 0.25 blend) + simplifyStroke (RDP, 2 screen px,
+    freehand strokes only — never on pen/shape paths that carry Bezier handles)
   → auto-close if end is within snap radius of start
   → stroke stored as anchors with stable ids; mesh + fill derived on demand
 ```
+
+Removed points are samples that lie within tolerance of the straight segment between their neighbours. Their ids are retired and never reused; kept anchors keep their ids and handles. Curves with Bezier handles are never simplified, so removing freehand samples cannot change the shape of a curve.
 
 Pressure→width is linear around the nominal width: `lerp(p, 1−0.95a, 1+1.0a)`. All parameters live in `BrushTuning` and are exposed over JNI, so the same values can be set by a plugin later.
 
