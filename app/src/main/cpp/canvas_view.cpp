@@ -898,7 +898,7 @@ void CanvasView::buildOverlay() {
         cosmos::Point point;
         point.x = x;
         point.y = y;
-        point.pressure = 1.0f;
+        point.pressure = 0.5f;
         point.id = 0;
         overlay_.points.push_back(point);
     };
@@ -1146,7 +1146,7 @@ void CanvasView::beginPen(float px, float py) {
     cosmos::Point point;
     point.x = px;
     point.y = py;
-    point.pressure = 1.0f;
+    point.pressure = 0.5f;  // nominal width, not 2x
     point.id = document_.newId();
     pendingPath_.push_back(point);
     pendingRedo_.clear();
@@ -1358,7 +1358,7 @@ cosmos::Stroke CanvasView::shapeStroke() const {
         cosmos::Point point;
         point.x = x;
         point.y = y;
-        point.pressure = 1.0f;
+        point.pressure = 0.5f;
         point.hasIn = hasIn;
         point.inX = inX;
         point.inY = inY;

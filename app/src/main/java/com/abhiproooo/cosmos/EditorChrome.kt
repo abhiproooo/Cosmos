@@ -352,16 +352,16 @@ class EditorChrome @JvmOverloads constructor(
         fitRect.set(w - Theme.dp(6f) - button, undoRect.top, w - Theme.dp(6f), undoRect.bottom)
         resetRect.set(optionsRect.right - Theme.dp(62f), optionsRect.top + Theme.dp(6f),
             optionsRect.right - Theme.dp(8f), optionsRect.bottom - Theme.dp(6f))
-        optionAutoFillCheck.set(optionsRect.left + Theme.dp(6f), optionsRect.top + Theme.dp(8f),
-            optionsRect.left + Theme.dp(18f), optionsRect.top + Theme.dp(20f))
-        optionAutoStrokeCheck.set(optionsRect.left + Theme.dp(6f), optionsRect.top + Theme.dp(28f),
-            optionsRect.left + Theme.dp(18f), optionsRect.top + Theme.dp(40f))
+        optionAutoFillCheck.set(optionsRect.left + Theme.dp(6f), optionsRect.top + Theme.dp(5f),
+            optionsRect.left + Theme.dp(18f), optionsRect.top + Theme.dp(17f))
+        optionAutoStrokeCheck.set(optionsRect.left + Theme.dp(6f), optionsRect.top + Theme.dp(27f),
+            optionsRect.left + Theme.dp(18f), optionsRect.top + Theme.dp(39f))
         optionShapeRects.clear()
         val shapeNames = listOf(Tool.RECT, Tool.ELLIPSE, Tool.LINE, Tool.PEN)
         shapeNames.forEachIndexed { i, _ ->
-            val l = optionsRect.left + Theme.dp(26f) + i * Theme.dp(30f)
-            optionShapeRects.add(RectF(l, optionsRect.top + Theme.dp(8f),
-                l + Theme.dp(26f), optionsRect.top + Theme.dp(40f)))
+            val l = optionsRect.left + Theme.dp(92f) + i * Theme.dp(28f)
+            optionShapeRects.add(RectF(l, optionsRect.top + Theme.dp(7f),
+                l + Theme.dp(24f), optionsRect.top + Theme.dp(41f)))
         }
 
         optionSizeTrack.set(optionsRect.left + Theme.dp(70f), optionsRect.top + Theme.dp(10f),
@@ -372,16 +372,16 @@ class EditorChrome @JvmOverloads constructor(
             resetRect.left - Theme.dp(12f), optionsRect.top + Theme.dp(44f))
 
         // Style panel: Fill / Stroke checkboxes + swatches + Width.
-        styleFillCheck.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(22f),
-            rightRect.left + Theme.dp(20f), rightRect.top + Theme.dp(34f))
-        styleFillSwatch.set(rightRect.left + Theme.dp(24f), rightRect.top + Theme.dp(21f),
-            rightRect.left + Theme.dp(44f), rightRect.top + Theme.dp(35f))
+        styleFillCheck.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(20f),
+            rightRect.left + Theme.dp(20f), rightRect.top + Theme.dp(32f))
+        styleFillSwatch.set(rightRect.left + Theme.dp(30f), rightRect.top + Theme.dp(19f),
+            rightRect.left + Theme.dp(50f), rightRect.top + Theme.dp(33f))
         styleStrokeCheck.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(38f),
             rightRect.left + Theme.dp(20f), rightRect.top + Theme.dp(50f))
-        styleStrokeSwatch.set(rightRect.left + Theme.dp(24f), rightRect.top + Theme.dp(37f),
-            rightRect.left + Theme.dp(44f), rightRect.top + Theme.dp(51f))
-        styleWidthTrack.set(rightRect.left + Theme.dp(50f), rightRect.top + Theme.dp(43f),
-            rightRect.right - Theme.dp(10f), rightRect.top + Theme.dp(48f))
+        styleStrokeSwatch.set(rightRect.left + Theme.dp(30f), rightRect.top + Theme.dp(37f),
+            rightRect.left + Theme.dp(50f), rightRect.top + Theme.dp(51f))
+        styleWidthTrack.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(66f),
+            rightRect.right - Theme.dp(10f), rightRect.top + Theme.dp(72f))
 
         styleSwatchRects.clear()
         val sw = Theme.dp(26f)
@@ -390,19 +390,19 @@ class EditorChrome @JvmOverloads constructor(
             val c = index % 4
             val r = index / 4
             val x = rightRect.left + Theme.dp(8f) + c * sw
-            val y = rightRect.top + Theme.dp(60f) + r * (sh + Theme.dp(3f))
+            val y = rightRect.top + Theme.dp(86f) + r * (sh + Theme.dp(3f))
             styleSwatchRects.add(RectF(x, y, x + sw - Theme.dp(3f), y + sh))
         }
-        styleBrushButton.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(90f),
-            rightRect.right - Theme.dp(8f), rightRect.top + Theme.dp(108f))
-        styleResetButton.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(110f),
-            rightRect.right - Theme.dp(8f), rightRect.top + Theme.dp(124f))
+        styleBrushButton.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(112f),
+            rightRect.right - Theme.dp(8f), rightRect.top + Theme.dp(130f))
+        styleResetButton.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(132f),
+            rightRect.right - Theme.dp(8f), rightRect.top + Theme.dp(146f))
 
         // Layers panel below Style.
-        layersSearchRect.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(134f),
-            rightRect.right - Theme.dp(8f), rightRect.top + Theme.dp(150f))
-        layerRowRect.set(rightRect.left + Theme.dp(6f), rightRect.top + Theme.dp(156f),
-            rightRect.right - Theme.dp(6f), rightRect.top + Theme.dp(184f))
+        layersSearchRect.set(rightRect.left + Theme.dp(8f), rightRect.top + Theme.dp(160f),
+            rightRect.right - Theme.dp(8f), rightRect.top + Theme.dp(176f))
+        layerRowRect.set(rightRect.left + Theme.dp(6f), rightRect.top + Theme.dp(180f),
+            rightRect.right - Theme.dp(6f), rightRect.top + Theme.dp(208f))
         layerEyeRect.set(layerRowRect.right - Theme.dp(38f), layerRowRect.centerY() - Theme.dp(6f),
             layerRowRect.right - Theme.dp(24f), layerRowRect.centerY() + Theme.dp(6f))
         layerLockRect.set(layerRowRect.right - Theme.dp(20f), layerRowRect.centerY() - Theme.dp(6f),
@@ -435,7 +435,6 @@ class EditorChrome @JvmOverloads constructor(
         toolButtons.clear()
         groupLabels.clear()
         val cell = toolW / 2f
-        val rowH = minOf(Theme.dp(30f), (panelBottom - titleH - Theme.dp(30f)) / 6f)
         val groups = listOf(
             "Draw" to listOf(
                 "edit", "point", "freehand", "eraser", "shape",
@@ -445,10 +444,14 @@ class EditorChrome @JvmOverloads constructor(
             "Camera" to listOf("orbit", "zplus", "zminus", "front"),
             "Workspace" to listOf("pan", "fit", "points"),
         )
+        val labelH = Theme.dp(9f)
+        val totalRows = groups.sumOf { (_, names) -> (names.size + 1) / 2 }
+        val available = panelBottom - titleH - groups.size * labelH
+        val rowH = minOf(Theme.dp(30f), available / maxOf(1, totalRows))
         var y = titleH
         groups.forEach { (label, names) ->
-            groupLabels.add(label to RectF(0f, y, toolW, y + Theme.dp(10f)))
-            y += Theme.dp(10f)
+            groupLabels.add(label to RectF(0f, y, toolW, y + labelH))
+            y += labelH
             names.chunked(2).forEach { row ->
                 row.forEachIndexed { c, name ->
                     val left = c * cell
@@ -663,7 +666,7 @@ class EditorChrome @JvmOverloads constructor(
             canvas.drawRect(rect.left, rect.top, rect.left + Theme.dp(3f), rect.bottom, fill)
             smallPaint.color = Theme.textDim
             smallPaint.textAlign = android.graphics.Paint.Align.CENTER
-            canvas.drawText(label, rect.centerX(), rect.bottom - Theme.dp(2f), smallPaint)
+            canvas.drawText(label, rect.centerX(), rect.bottom - Theme.dp(1f), smallPaint)
             smallPaint.textAlign = android.graphics.Paint.Align.LEFT
         }
     }
@@ -731,7 +734,7 @@ class EditorChrome @JvmOverloads constructor(
 
         titlePaint.color = Theme.text
         canvas.drawText("Style", rightRect.left + Theme.dp(8f),
-            rightRect.top + Theme.dp(16f), titlePaint)
+            rightRect.top + Theme.dp(14f), titlePaint)
 
         drawCheck(canvas, styleFillCheck, tuning.fill, "Fill")
         fill.color = fillColor
@@ -746,12 +749,12 @@ class EditorChrome @JvmOverloads constructor(
 
         smallPaint.color = Theme.textDim
         canvas.drawText("Width", rightRect.left + Theme.dp(8f),
-            rightRect.top + Theme.dp(50f), smallPaint)
+            rightRect.top + Theme.dp(62f), smallPaint)
         drawSlider(canvas, "", styleWidthTrack, (brushWidth - 1f) / 119f, "")
 
         smallPaint.color = Theme.textDim
         canvas.drawText("Swatches", rightRect.left + Theme.dp(8f),
-            rightRect.top + Theme.dp(58f), smallPaint)
+            rightRect.top + Theme.dp(82f), smallPaint)
         styleSwatchRects.forEachIndexed { index, rect ->
             fill.color = Theme.swatches[index]
             canvas.drawRoundRect(rect, Theme.dp(2f), Theme.dp(2f), fill)
@@ -776,7 +779,7 @@ class EditorChrome @JvmOverloads constructor(
 
         titlePaint.color = Theme.text
         canvas.drawText("Layers", rightRect.left + Theme.dp(8f),
-            rightRect.top + Theme.dp(136f), titlePaint)
+            rightRect.top + Theme.dp(156f), titlePaint)
         fill.color = Theme.surface
         canvas.drawRoundRect(layersSearchRect, Theme.dp(5f), Theme.dp(5f), fill)
         smallPaint.color = Theme.textDim

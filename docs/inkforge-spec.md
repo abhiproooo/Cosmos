@@ -817,3 +817,10 @@ Read before coding: official **Camera Tools** manual, `AE_ResetLayerTransform`, 
 - Layer transform is translation + scale + **rotation Z** (`AE_ResetLayerTransform`); `LK_SetOrigin` defines the point a layer rotates around.
 
 Implementation order for 2j: layer `z / rotX / rotY` → perspective projection in the shaders → camera orbit (yaw/pitch) as the 2-finger twist when 3D mode is on → depth-sorted compositing. Bones remain banned (L4).
+
+### 21.7 Rectangle diagnosis (Phase 2j fix)
+
+Local touch-mimicking harness confirmed the **gesture** is correct: a rectangle drag produces 4 stable-id anchors in order, `closed = true`. Two downstream faults caused the visual problem:
+
+1. Synthetic anchors used `pressure = 1.0`, which the linear pressure map turns into a **2.0x width factor**. Rectangles and pen paths were drawn twice the slider width. Fixed to `pressure = 0.5` (factor 1.0).
+2. `buildStrokeMesh()` averaged the tangent at corners of handle-less closed polygons, producing **diagonal miters**. Rectangles now emit two normal pairs per anchor (incoming + outgoing edge), giving square corners.

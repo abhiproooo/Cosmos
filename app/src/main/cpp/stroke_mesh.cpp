@@ -124,6 +124,39 @@ void buildStrokeMesh(const Stroke& stroke, std::vector<InkVertex>& out) {
         return;
     }
 
+    // Handle-less closed polygons (Rectangle tool) get square corners:
+    // two normal pairs per anchor, one for the incoming edge and one for
+    // the outgoing edge. An averaged tangent would bevel the corner.
+    bool polygon = stroke.closed;
+    for (const Point& p : stroke.points) {
+        if (p.hasIn || p.hasOut) {
+            polygon = false;
+            break;
+        }
+    }
+    if (polygon) {
+        const size_t n = stroke.points.size();
+        out.reserve(n * 4 + 2);
+        auto normalOf = [&](size_t a, size_t b) {
+            const float dx = stroke.points[b].x - stroke.points[a].x;
+            const float dy = stroke.points[b].y - stroke.points[a].y;
+            const Vec2 dir = normalise({dx, dy});
+            return Vec2{-dir.y, dir.x};
+        };
+        for (size_t i = 0; i < n; ++i) {
+            const size_t prev = (i == 0) ? n - 1 : i - 1;
+            const size_t next = (i + 1) % n;
+            const float half = strokeHalfWidth(stroke, stroke.points[i]);
+            pushSample(out, {stroke.points[i].x, stroke.points[i].y},
+                       normalOf(prev, i), half);
+            pushSample(out, {stroke.points[i].x, stroke.points[i].y},
+                       normalOf(i, next), half);
+        }
+        out.push_back(out[0]);
+        out.push_back(out[1]);
+        return;
+    }
+
     out.reserve(samples.size() * 2);
     const size_t count = samples.size();
 
