@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstdint>
+#include <algorithm>
 #include <unordered_map>
 #include <vector>
 
