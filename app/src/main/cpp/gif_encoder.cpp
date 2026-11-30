@@ -114,8 +114,8 @@ bool writeGif(const char* path,
         head.push_back(static_cast<uint8_t>(((i >> 2) & 7) * 255 / 7));
         head.push_back(static_cast<uint8_t>((i & 3) * 255 / 3));
     }
-    const char netscape[] = {0x21, 0xFF, 0x0B, 'N','E','T','S','C','A','P','E',
-                             '2','.', '0', 0x03, 0x01, 0x00, 0x00, 0x00};
+    const uint8_t netscape[] = {0x21, 0xFF, 0x0B, 'N','E','T','S','C','A','P','E',
+                                '2','.', '0', 0x03, 0x01, 0x00, 0x00, 0x00};
     head.insert(head.end(), netscape, netscape + sizeof(netscape));
     std::fwrite(head.data(), 1, head.size(), f);
 
