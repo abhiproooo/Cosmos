@@ -43,6 +43,7 @@ struct Stroke {
     bool taperEnd = false;
     float taperAmount = 0.0f;      // 0 = full width, 1 = needle tip
     bool filled = false;
+    bool strokeEnabled = true;  // false = editor shows a thin path guide only
     bool closed = false;
     std::vector<Point> points;
 };

@@ -834,3 +834,7 @@ Read again, properly, before changing code:
 - **`AE_TransformPoints` / `MR_CurveTool` welding:** auto-weld radius is 12 px; a dragged endpoint snaps to another endpoint, or to the nearest point on a nearby curve (a point is inserted there first). Our auto-close now also snaps a free end onto another stroke's endpoint or edge within the snap radius. True curve merging (two curves becoming one) is still not implemented.
 
 Local touch-mimicking harness now exercises 12 behaviours: freehand, eraser split, fill toggle, pen path handles, add point, transform scale, curvature handles, undo/redo, layer Z, camera orbit, clear, plus rectangle geometry. All 12 pass.
+
+### 21.9 Stroke checkbox semantics (from Moho Style panel)
+
+Moho's `Stroke` checkbox controls whether a shape's outline is **rendered**; the vector path itself stays visible and editable in the working area. Setting our equivalent to false previously made `stroke.color` fully transparent, which hid the path entirely. Now each `Stroke` carries `strokeEnabled`; when false the renderer draws a thin neutral guide line (`1.5 px`, grey) instead of the coloured ribbon. Fill still renders independently.

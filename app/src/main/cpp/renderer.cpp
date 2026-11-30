@@ -567,11 +567,6 @@ void Renderer::drawStroke(const cosmos::Stroke& stroke,
                           float scale, float angle, float centerX, float centerY,
                           float z, float rotX, float rotY) {
 
-    const float a = static_cast<float>((stroke.color >> 24) & 0xFFu) / 255.0f;
-    const float r = static_cast<float>((stroke.color >> 16) & 0xFFu) / 255.0f;
-    const float g = static_cast<float>((stroke.color >> 8) & 0xFFu) / 255.0f;
-    const float b = static_cast<float>(stroke.color & 0xFFu) / 255.0f;
-
     if (fillProgram_ != 0 && stroke.filled && stroke.closed && stroke.points.size() >= 3) {
         std::vector<cosmos::InkVertex> outline;
         cosmos::buildStrokeOutline(stroke, outline);
@@ -600,7 +595,21 @@ void Renderer::drawStroke(const cosmos::Stroke& stroke,
         }
     }
 
-    cosmos::buildStrokeMesh(stroke, scratch_);
+    // Moho keeps the vector path visible in the editor even when the Stroke
+    // style checkbox is off; only the rendered outline is suppressed. Draw a
+    // thin neutral guide line in that case.
+    cosmos::Stroke ink = stroke;
+    uint32_t inkColor = stroke.color;
+    if (!stroke.strokeEnabled) {
+        inkColor = 0x99595959u;
+        ink.color = inkColor;
+        ink.width = 1.5f;
+        ink.pressureAmount = 0.0f;
+        ink.taperStart = false;
+        ink.taperEnd = false;
+    }
+
+    cosmos::buildStrokeMesh(ink, scratch_);
     if (scratch_.size() < 4) {
         return;
     }
@@ -616,7 +625,11 @@ void Renderer::drawStroke(const cosmos::Stroke& stroke,
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride,
                           reinterpret_cast<const void*>(sizeof(float) * 2));
 
-    glUniform4f(iuColor_, r, g, b, a * stroke.opacity);
+    const float ia = static_cast<float>((inkColor >> 24) & 0xFFu) / 255.0f;
+    const float ir = static_cast<float>((inkColor >> 16) & 0xFFu) / 255.0f;
+    const float ig = static_cast<float>((inkColor >> 8) & 0xFFu) / 255.0f;
+    const float ib = static_cast<float>(inkColor & 0xFFu) / 255.0f;
+    glUniform4f(iuColor_, ir, ig, ib, ia * stroke.opacity);
 
     glDrawArrays(GL_TRIANGLE_STRIP, 0, static_cast<GLsizei>(scratch_.size()));
 }

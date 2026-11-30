@@ -652,10 +652,11 @@ void CanvasView::beginStroke(float px, float py, float pressure) {
     activeStroke_ = cosmos::Stroke();
     activeStroke_.id = document_.newId();
     activeStroke_.brush = static_cast<uint32_t>(tool_);
-    activeStroke_.color = strokeEnabled_ ? brushColor_ : (brushColor_ & 0x00FFFFFFu);
+    activeStroke_.color = brushColor_;
     activeStroke_.fillColor = brushFillColor_;
     activeStroke_.width = brushWidth_;
     activeStroke_.opacity = brushOpacity_;
+    activeStroke_.strokeEnabled = strokeEnabled_;
     activeStroke_.pressureAmount = pressureAmount_;
     activeStroke_.taperStart = taperStart_;
     activeStroke_.taperEnd = taperEnd_;
@@ -1266,7 +1267,8 @@ void CanvasView::commitPen(bool closed) {
     cosmos::Stroke stroke;
     stroke.id = document_.newId();
     stroke.brush = kToolPen;
-    stroke.color = strokeEnabled_ ? brushColor_ : (brushColor_ & 0x00FFFFFFu);
+    stroke.color = brushColor_;
+    stroke.strokeEnabled = strokeEnabled_;
     stroke.fillColor = brushFillColor_;
     stroke.width = brushWidth_;
     stroke.opacity = brushOpacity_;
@@ -1423,11 +1425,13 @@ void CanvasView::updateShape(float px, float py) {
 cosmos::Stroke CanvasView::shapeStroke() const {
     cosmos::Stroke stroke;
     stroke.brush = static_cast<uint32_t>(tool_);
-    stroke.color = strokeEnabled_ ? brushColor_ : (brushColor_ & 0x00FFFFFFu);
+    stroke.color = brushColor_;
+    stroke.strokeEnabled = strokeEnabled_;
     stroke.fillColor = brushFillColor_;
     stroke.width = brushWidth_;
     stroke.opacity = brushOpacity_;
     stroke.taper = brushTaper_;
+    stroke.strokeEnabled = strokeEnabled_;
 
     auto add = [&](float x, float y, bool hasIn = false, float inX = 0.0f, float inY = 0.0f,
                    bool hasOut = false, float outX = 0.0f, float outY = 0.0f) {
