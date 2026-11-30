@@ -51,6 +51,11 @@ jobs:
       - name: Publish build failure summary
         if: failure()
         run: |
+          # Publish the first error lines as check-run annotations so the
+          # agent can read them over the public API without a token.
+          grep -nE '(^e: |error:|Error:|FAILURE:|What went wrong|Caused by:|Execution failed|Could not (resolve|find|download)|> Task .* FAILED|CMake Error|ninja: build stopped|ld: error)' build.log | head -n 8 | while IFS= read -r line; do
+            echo "::error::$line"
+          done || true
           {
             echo "## Build failed"
             echo ""
