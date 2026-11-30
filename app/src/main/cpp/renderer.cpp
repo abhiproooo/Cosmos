@@ -440,14 +440,13 @@ void Renderer::drawInk(const cosmos::Document& document,
     glEnableVertexAttribArray(0);
     glEnableVertexAttribArray(1);
 
-    for (const auto& layer : document.layers) {
-        // Depth-sorted: later layers are nearer the camera.
-        setInkLayerUniforms(layer.z, layer.rotX, layer.rotY);
-        for (const auto& stroke : layer.strokes) {
-            drawStroke(stroke, screenWidth, screenHeight,
-                       paperWidth, paperHeight, scale, angle, centerX, centerY,
-                       layer.z, layer.rotX, layer.rotY);
-        }
+    // Frame-by-frame: only the current frame's cels are composited.
+    const cosmos::Layer& layer = document.activeLayer();
+    setInkLayerUniforms(layer.z, layer.rotX, layer.rotY);
+    for (const auto& stroke : document.activeStrokes()) {
+        drawStroke(stroke, screenWidth, screenHeight,
+                   paperWidth, paperHeight, scale, angle, centerX, centerY,
+                   layer.z, layer.rotX, layer.rotY);
     }
     if (overlay != nullptr) {
         setInkLayerUniforms(0.0f, 0.0f, 0.0f);
@@ -479,6 +478,52 @@ void Renderer::setFillLayerUniforms(float z, float rotX, float rotY) {
     glUniform1f(fuCameraDistance_, cameraDistance_);
     glUniform1f(fuYaw_, yaw_);
     glUniform1f(fuPitch_, pitch_);
+}
+
+bool Renderer::renderFrame(int width, int height,
+                           const cosmos::Document& document,
+                           std::vector<uint8_t>& rgba) {
+    if (inkProgram_ == 0 || width <= 0 || height <= 0) {
+        return false;
+    }
+    GLuint texture = 0;
+    GLuint framebuffer = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0,
+                 GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glGenFramebuffers(1, &framebuffer);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                           GL_TEXTURE_2D, texture, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &framebuffer);
+        glDeleteTextures(1, &texture);
+        return false;
+    }
+
+    glViewport(0, 0, width, height);
+    glDisable(GL_DEPTH_TEST);
+    glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    setInkLayerUniforms(document.activeLayer().z,
+                        document.activeLayer().rotX,
+                        document.activeLayer().rotY);
+    drawInk(document, nullptr, width, height,
+            document.width, document.height,
+            1.0f, 0.0f, width * 0.5f, height * 0.5f);
+
+    rgba.resize(static_cast<size_t>(width) * height * 4);
+    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteFramebuffers(1, &framebuffer);
+    glDeleteTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return true;
 }
 
 void Renderer::drawCameraFrame(int screenWidth, int screenHeight,

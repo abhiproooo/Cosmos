@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <string>
 #include <android/native_window_jni.h>
 
 #include "canvas_view.h"
@@ -188,6 +189,44 @@ Java_com_abhiproooo_cosmos_CanvasView_nativeHasPendingPath(JNIEnv* /*env*/, jobj
 JNIEXPORT jboolean JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeDiscardPath(JNIEnv* /*env*/, jobject /*thiz*/) {
     return gCanvas.discardPath() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeFrameCount(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return static_cast<jint>(gCanvas.frameCount());
+}
+
+JNIEXPORT jint JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeCurrentFrame(JNIEnv* /*env*/, jobject /*thiz*/) {
+    return static_cast<jint>(gCanvas.currentFrame());
+}
+
+JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeAddFrame(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                     jboolean duplicate) {
+    gCanvas.addFrame(duplicate == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeDeleteFrame(JNIEnv* /*env*/, jobject /*thiz*/) {
+    gCanvas.deleteFrame();
+}
+
+JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSetFrame(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                     jint index) {
+    gCanvas.setFrame(static_cast<int>(index));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeExportGif(JNIEnv* env, jobject /*thiz*/,
+                                                      jstring path, jint width, jint height) {
+    if (path == nullptr) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(path, nullptr);
+    if (chars == nullptr) return JNI_FALSE;
+    const bool ok = gCanvas.exportGif(chars, static_cast<int>(width), static_cast<int>(height));
+    env->ReleaseStringUTFChars(path, chars);
+    return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL

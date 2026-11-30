@@ -10,7 +10,8 @@ add_library(cosmos SHARED
     document.cpp
     stroke_mesh.cpp
     egl_core.cpp
-    renderer.cpp)
+    renderer.cpp
+    gif_encoder.cpp)
 
 target_include_directories(cosmos PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 

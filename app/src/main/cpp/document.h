@@ -61,7 +61,9 @@ struct Layer {
 /** Immutable copy used by the undo stack. */
 struct Snapshot {
     std::vector<Layer> layers;
+    std::vector<std::vector<Stroke>> frames;
     int activeLayer = 0;
+    int frame = 0;
 };
 
 /**
@@ -77,6 +79,10 @@ public:
     Layer& activeLayer();
     const Layer& activeLayer() const;
 
+    /** Strokes of the current frame (frame-by-frame cel of the active layer). */
+    std::vector<Stroke>& activeStrokes() { return frames[currentFrame]; }
+    const std::vector<Stroke>& activeStrokes() const { return frames[currentFrame]; }
+
     /** Monotonic id source. Never reused. */
     uint32_t newId() { return ++lastId_; }
 
@@ -91,7 +97,9 @@ public:
     void clearAll();
 
     std::vector<Layer> layers;
+    std::vector<std::vector<Stroke>> frames;
     int activeLayerIndex = 0;
+    int currentFrame = 0;
     float width = 1080.0f;
     float height = 1920.0f;
 

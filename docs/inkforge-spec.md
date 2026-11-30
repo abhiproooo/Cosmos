@@ -838,3 +838,10 @@ Local touch-mimicking harness now exercises 12 behaviours: freehand, eraser spli
 ### 21.9 Stroke checkbox semantics (from Moho Style panel)
 
 Moho's `Stroke` checkbox controls whether a shape's outline is **rendered**; the vector path itself stays visible and editable in the working area. Setting our equivalent to false previously made `stroke.color` fully transparent, which hid the path entirely. Now each `Stroke` carries `strokeEnabled`; when false the renderer draws a thin neutral guide line (`1.5 px`, grey) instead of the coloured ribbon. Fill still renders independently.
+
+### 22. Animation output (Phase 3a)
+
+- `Document.frames` holds one stroke list per frame; undo snapshots include frames.
+- Timeline buttons: `+` (empty frame), `Dup` (copy current), `Del`, frame cells select, `GIF` exports.
+- Playback is the one allowed repeating loop: 12 fps via `Handler.postDelayed`, stopped when paused.
+- Export renders each frame through an offscreen FBO to RGBA, quantises to a 3-3-2 palette, and writes a looping GIF89a with a hand-written LZW encoder (`gif_encoder.cpp`). No third-party encoder. Validated locally with ffprobe: 2 frames, 64x64, correct frame count.

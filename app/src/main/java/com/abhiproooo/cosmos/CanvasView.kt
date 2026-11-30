@@ -82,6 +82,27 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         requestFrame()
     }
 
+    fun frameCount(): Int = nativeFrameCount()
+    fun currentFrame(): Int = nativeCurrentFrame()
+
+    fun addFrame(duplicate: Boolean) {
+        nativeAddFrame(duplicate)
+        requestFrame()
+    }
+
+    fun deleteFrame() {
+        nativeDeleteFrame()
+        requestFrame()
+    }
+
+    fun setFrame(index: Int) {
+        nativeSetFrame(index)
+        requestFrame()
+    }
+
+    fun exportGif(path: String, width: Int, height: Int): Boolean =
+        nativeExportGif(path, width, height)
+
     fun setOrbitMode(on: Boolean) {
         nativeSetOrbitMode(on)
         requestFrame()
@@ -268,6 +289,12 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     private external fun nativeSetFillColor(color: Int)
     private external fun nativeSetShowPoints(show: Boolean)
     private external fun nativeSetStrokeEnabled(on: Boolean)
+    private external fun nativeFrameCount(): Int
+    private external fun nativeCurrentFrame(): Int
+    private external fun nativeAddFrame(duplicate: Boolean)
+    private external fun nativeDeleteFrame()
+    private external fun nativeSetFrame(index: Int)
+    private external fun nativeExportGif(path: String, width: Int, height: Int): Boolean
     private external fun nativeSetTransformMode(mode: Int)
     private external fun nativeSetOrbitMode(on: Boolean)
     private external fun nativeAddLayerZ(delta: Float)

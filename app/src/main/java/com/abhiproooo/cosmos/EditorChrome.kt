@@ -75,6 +75,11 @@ class EditorChrome @JvmOverloads constructor(
     var orbitMode: Boolean = false
         private set
 
+    var frameCount: Int = 1
+        private set
+    var currentFrame: Int = 0
+        private set
+
     var onToolChanged: ((Tool) -> Unit)? = null
     var onBrushChanged: ((Float, Float, Int) -> Unit)? = null
     var onBrushStyleChanged: ((Float, Float) -> Unit)? = null
@@ -87,6 +92,11 @@ class EditorChrome @JvmOverloads constructor(
     var onOrbitModeChanged: ((Boolean) -> Unit)? = null
     var onLayerZChanged: ((Float) -> Unit)? = null
     var onReset3D: (() -> Unit)? = null
+    var onAddFrame: ((Boolean) -> Unit)? = null
+    var onDeleteFrame: (() -> Unit)? = null
+    var onSetFrame: ((Int) -> Unit)? = null
+    var onExportGif: (() -> Unit)? = null
+    var onPlayChanged: ((Boolean) -> Unit)? = null
     var onClear: (() -> Unit)? = null
     var onUndo: (() -> Unit)? = null
     var onRedo: (() -> Unit)? = null
@@ -172,6 +182,13 @@ class EditorChrome @JvmOverloads constructor(
         invalidate()
     }
 
+    fun setFrameInfo(count: Int, current: Int) {
+        if (frameCount == count && currentFrame == current) return
+        frameCount = count
+        currentFrame = current
+        invalidate()
+    }
+
     fun setPenPathOpen(open: Boolean) {
         if (penPathOpen == open) return
         penPathOpen = open
@@ -241,6 +258,10 @@ class EditorChrome @JvmOverloads constructor(
     private val deselectRect = RectF()
 
     private val playbackRects = mutableListOf<RectF>()
+    private val frameAddRect = RectF()
+    private val frameDupRect = RectF()
+    private val frameDelRect = RectF()
+    private val exportRect = RectF()
     private val rulerRects = mutableListOf<RectF>()
 
     // Left grouped toolbar: direct buttons.
@@ -261,7 +282,8 @@ class EditorChrome @JvmOverloads constructor(
     private var brushCategory = "All"
     private var libOffset = 0
     private var timelineHint = false
-    private var playing = false
+    var playing: Boolean = false
+        private set
 
     private val libraryRect = RectF()
     private val libraryCloseRect = RectF()
@@ -313,7 +335,8 @@ class EditorChrome @JvmOverloads constructor(
         STYLE_STROKE_SWATCH, STYLE_WIDTH, STYLE_SWATCH, STYLE_BRUSH,
         STYLE_RESET, LAYER_ROW, OPTION_AUTO_FILL, OPTION_AUTO_STROKE,
         OPTION_SHAPE, TOOL_TRANSFORM, TOOL_SCALE, TOOL_ROTATE,
-        ORBIT, Z_PLUS, Z_MINUS, FRONT,
+        ORBIT, Z_PLUS, Z_MINUS, FRONT, FRAME_ADD, FRAME_DUP, FRAME_DEL,
+        EXPORT_GIF, FRAME_CELL,
     }
 
     private var press = Press.NONE
@@ -423,6 +446,13 @@ class EditorChrome @JvmOverloads constructor(
             playbackRects.add(RectF(l, timelineRect.top + Theme.dp(26f), l + pbSize,
                 timelineRect.top + Theme.dp(26f) + pbSize))
         }
+        val bw = Theme.dp(38f)
+        val bx = w - Theme.dp(8f) - bw * 4
+        frameAddRect.set(bx, timelineRect.top + Theme.dp(26f), bx + bw, timelineRect.top + Theme.dp(50f))
+        frameDupRect.set(bx + bw, frameAddRect.top, bx + bw * 2, frameAddRect.bottom)
+        frameDelRect.set(bx + bw * 2, frameAddRect.top, bx + bw * 3, frameAddRect.bottom)
+        exportRect.set(bx + bw * 3, frameAddRect.top, bx + bw * 4, frameAddRect.bottom)
+
         rulerRects.clear()
         val rulerW = (w - Theme.dp(20f)) / 24f
         for (i in 0 until 24) {
@@ -834,10 +864,21 @@ class EditorChrome @JvmOverloads constructor(
             smallPaint.textAlign = Paint.Align.LEFT
         }
         smallPaint.color = Theme.text
-        canvas.drawText("Frame 1 / 1", playbackRects.last().right + Theme.dp(10f),
+        val frameButtons = listOf(frameAddRect to "+", frameDupRect to "Dup",
+            frameDelRect to "Del", exportRect to "GIF")
+        frameButtons.forEach { (rect, label) ->
+            fill.color = Theme.elevatedHigh
+            canvas.drawRoundRect(rect, Theme.dp(5f), Theme.dp(5f), fill)
+            smallPaint.color = Theme.icon
+            smallPaint.textAlign = Paint.Align.CENTER
+            canvas.drawText(label, rect.centerX(), rect.centerY() + Theme.dp(3f), smallPaint)
+            smallPaint.textAlign = Paint.Align.LEFT
+        }
+
+        canvas.drawText("Frame ${currentFrame + 1} / ${frameCount}", playbackRects.last().right + Theme.dp(10f),
             timelineRect.top + Theme.dp(34f), smallPaint)
         smallPaint.color = Theme.textDim
-        canvas.drawText(if (timelineHint) "Channels arrive in Phase 4" else "12 fps",
+        canvas.drawText(if (timelineHint) "Export writes cosmos.gif" else "12 fps",
             playbackRects.last().right + Theme.dp(10f), timelineRect.top + Theme.dp(48f), smallPaint)
 
         rulerRects.forEachIndexed { index, rect ->
@@ -1115,7 +1156,18 @@ class EditorChrome @JvmOverloads constructor(
 
                 if (timelineRect.contains(x, y)) {
                     timelineHint = true
-                    press = if (playbackRects.any { it.contains(x, y) }) Press.PLAY else Press.TIMELINE
+                    press = when {
+                        playbackRects.any { it.contains(x, y) } -> Press.PLAY
+                        frameAddRect.contains(x, y) -> Press.FRAME_ADD
+                        frameDupRect.contains(x, y) -> Press.FRAME_DUP
+                        frameDelRect.contains(x, y) -> Press.FRAME_DEL
+                        exportRect.contains(x, y) -> Press.EXPORT_GIF
+                        rulerRects.any { it.contains(x, y) } -> {
+                            pressedIndex = rulerRects.indexOfFirst { it.contains(x, y) }
+                            Press.FRAME_CELL
+                        }
+                        else -> Press.TIMELINE
+                    }
                     invalidate()
                     return true
                 }
@@ -1209,7 +1261,16 @@ class EditorChrome @JvmOverloads constructor(
                         brushLibraryOpen = true; flyout = Flyout.NONE
                         layoutChrome(); invalidate()
                     }
-                    Press.PLAY -> { playing = !playing; invalidate() }
+                    Press.PLAY -> {
+                        playing = !playing
+                        onPlayChanged?.invoke(playing)
+                        invalidate()
+                    }
+                    Press.FRAME_ADD -> onAddFrame?.invoke(false)
+                    Press.FRAME_DUP -> onAddFrame?.invoke(true)
+                    Press.FRAME_DEL -> onDeleteFrame?.invoke()
+                    Press.EXPORT_GIF -> onExportGif?.invoke()
+                    Press.FRAME_CELL -> onSetFrame?.invoke(pressedIndex)
                     Press.TIMELINE -> Unit
                     Press.SWATCH -> {
                         Theme.swatches.getOrNull(pressedIndex)?.let {
@@ -1254,7 +1315,7 @@ class EditorChrome @JvmOverloads constructor(
                     Press.RIGHT_OPACITY, Press.LIB_SIZE, Press.LIB_OPACITY,
                     Press.LIB_STABILIZER, Press.LIB_PRESSURE,
                     Press.STYLE_WIDTH, Press.LAYER_ROW, Press.POINTS_TOGGLE,
-                    Press.STYLE_BRUSH, Press.NONE -> Unit
+                    Press.STYLE_BRUSH, Press.TIMELINE, Press.NONE -> Unit
                 }
                 press = Press.NONE
                 pressedTool = null

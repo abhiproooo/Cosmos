@@ -1,5 +1,7 @@
 #include "canvas_view.h"
 
+#include "gif_encoder.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -712,7 +714,7 @@ void CanvasView::commitStroke() {
     // Weld: snap a free end onto another stroke's endpoint or edge, like the
     // reference Transform/Add Point auto-weld (radius in screen pixels).
     if (!stroke.closed && snapEnabled_ && !stroke.points.empty()) {
-        const auto& layers = document_.activeLayer().strokes;
+        const auto& layers = document_.activeStrokes();
         const float weld = snapRadiusPx_ / std::max(camera_.scale, 0.02f);
         cosmos::Point& end = stroke.points.back();
         for (const auto& other : layers) {
@@ -753,12 +755,12 @@ void CanvasView::commitStroke() {
     }
 
     document_.beginEdit();
-    document_.activeLayer().strokes.push_back(stroke);
+    document_.activeStrokes().push_back(stroke);
     activeStroke_.points.clear();
 }
 
 void CanvasView::cutStrokeAt(size_t index, float px, float py, float radius) {
-    auto& strokes = document_.activeLayer().strokes;
+    auto& strokes = document_.activeStrokes();
     if (index >= strokes.size()) {
         return;
     }
@@ -841,7 +843,7 @@ void CanvasView::cutStrokeAt(size_t index, float px, float py, float radius) {
 
 void CanvasView::eraseAlong(float px, float py) {
     const float radius = std::max(brushWidth_ * 0.5f, 4.0f);
-    auto& strokes = document_.activeLayer().strokes;
+    auto& strokes = document_.activeStrokes();
 
     std::vector<size_t> hits;
     for (size_t i = 0; i < strokes.size(); ++i) {
@@ -881,7 +883,7 @@ void CanvasView::updateLassoSelection() {
     if (lassoPath_.size() < 3) {
         return;
     }
-    for (const auto& stroke : document_.activeLayer().strokes) {
+    for (const auto& stroke : document_.activeStrokes()) {
         if (stroke.points.empty()) {
             continue;
         }
@@ -937,7 +939,7 @@ void CanvasView::buildOverlay() {
     float minY = 1e9f;
     float maxX = -1e9f;
     float maxY = -1e9f;
-    for (const auto& stroke : document_.activeLayer().strokes) {
+    for (const auto& stroke : document_.activeStrokes()) {
         bool selected = false;
         for (uint32_t id : selection_) {
             if (id == stroke.id) {
@@ -984,7 +986,7 @@ void CanvasView::buildOverlay() {
 uint32_t CanvasView::sampleColour(float px, float py) const {
     uint32_t best = 0u;
     float bestDistance = 1e9f;
-    for (const auto& stroke : document_.activeLayer().strokes) {
+    for (const auto& stroke : document_.activeStrokes()) {
         for (const auto& point : stroke.points) {
             const float distance = std::hypot(point.x - px, point.y - py);
             if (distance < bestDistance) {
@@ -998,7 +1000,7 @@ uint32_t CanvasView::sampleColour(float px, float py) const {
 
 bool CanvasView::fillAt(float px, float py) {
     // Topmost closed shape wins, like a bucket fill on a stack of cut-outs.
-    auto& strokes = document_.activeLayer().strokes;
+    auto& strokes = document_.activeStrokes();
     for (size_t i = strokes.size(); i > 0; --i) {
         cosmos::Stroke& stroke = strokes[i - 1];
         if (!stroke.closed || stroke.points.size() < 3) {
@@ -1014,7 +1016,7 @@ bool CanvasView::fillAt(float px, float py) {
 }
 
 bool CanvasView::addPointAt(float px, float py) {
-    auto& strokes = document_.activeLayer().strokes;
+    auto& strokes = document_.activeStrokes();
     float best = 24.0f / std::max(camera_.scale, 0.02f);
     size_t bestStroke = 0;
     size_t bestSegment = 0;
@@ -1064,7 +1066,7 @@ bool CanvasView::addPointAt(float px, float py) {
 
 bool CanvasView::hitTestStroke(float px, float py, size_t& index) const {
     const float radius = 24.0f / std::max(camera_.scale, 0.02f);
-    const auto& strokes = document_.activeLayer().strokes;
+    const auto& strokes = document_.activeStrokes();
     float best = radius;
     bool found = false;
     for (size_t i = strokes.size(); i > 0; --i) {
@@ -1095,7 +1097,7 @@ void CanvasView::beginTransformStroke(float px, float py) {
         return;
     }
     editStroke_ = index;
-    editSource_ = document_.activeLayer().strokes[index].points;
+    editSource_ = document_.activeStrokes()[index].points;
     editStartX_ = px;
     editStartY_ = py;
     editingStroke_ = true;
@@ -1106,7 +1108,7 @@ void CanvasView::updateTransformStroke(float px, float py) {
     if (!editingStroke_) {
         return;
     }
-    auto& strokes = document_.activeLayer().strokes;
+    auto& strokes = document_.activeStrokes();
     if (editStroke_ >= strokes.size()) {
         return;
     }
@@ -1156,7 +1158,7 @@ void CanvasView::beginCurvature(float px, float py) {
         return;
     }
     editStroke_ = index;
-    editSource_ = document_.activeLayer().strokes[index].points;
+    editSource_ = document_.activeStrokes()[index].points;
     editStartX_ = px;
     editStartY_ = py;
     editingStroke_ = true;
@@ -1167,7 +1169,7 @@ void CanvasView::updateCurvature(float px, float py) {
     if (!editingStroke_) {
         return;
     }
-    auto& strokes = document_.activeLayer().strokes;
+    auto& strokes = document_.activeStrokes();
     if (editStroke_ >= strokes.size()) {
         return;
     }
@@ -1278,7 +1280,7 @@ void CanvasView::commitPen(bool closed) {
     stroke.points = pendingPath_;
 
     document_.beginEdit();
-    document_.activeLayer().strokes.push_back(stroke);
+    document_.activeStrokes().push_back(stroke);
     pendingPath_.clear();
     pendingRedo_.clear();
     overlayKind_ = kOverlayNone;
@@ -1309,7 +1311,7 @@ bool CanvasView::hitTestAnchor(float px, float py, size_t& strokeIndex,
     const float radius = 26.0f / std::max(camera_.scale, 0.02f);
     float best = radius * radius;
     bool found = false;
-    const auto& strokes = document_.activeLayer().strokes;
+    const auto& strokes = document_.activeStrokes();
 
     for (size_t s = 0; s < strokes.size(); ++s) {
         for (size_t a = 0; a < strokes[s].points.size(); ++a) {
@@ -1353,7 +1355,7 @@ void CanvasView::beginNodeEdit(float px, float py) {
 
     // No anchor: select a stroke by its geometry instead.
     const float radius = 24.0f / std::max(camera_.scale, 0.02f);
-    const auto& strokes = document_.activeLayer().strokes;
+    const auto& strokes = document_.activeStrokes();
     for (size_t s = strokes.size(); s > 0; --s) {
         const auto& points = strokes[s - 1].points;
         for (size_t p = 0; p + 1 < points.size(); ++p) {
@@ -1372,11 +1374,11 @@ void CanvasView::beginNodeEdit(float px, float py) {
 }
 
 void CanvasView::updateNodeEdit(float px, float py) {
-    const auto& strokes = document_.activeLayer().strokes;
+    const auto& strokes = document_.activeStrokes();
     if (nodeStroke_ >= strokes.size()) {
         return;
     }
-    auto& points = document_.activeLayer().strokes[nodeStroke_].points;
+    auto& points = document_.activeStrokes()[nodeStroke_].points;
     if (nodeAnchor_ >= points.size()) {
         return;
     }
@@ -1504,7 +1506,7 @@ void CanvasView::commitShape() {
         point.id = document_.newId();
     }
     document_.beginEdit();
-    document_.activeLayer().strokes.push_back(stroke);
+    document_.activeStrokes().push_back(stroke);
     buildOverlay();
 }
 
@@ -1556,7 +1558,7 @@ bool CanvasView::deleteSelection() {
         return false;
     }
     document_.beginEdit();
-    auto& strokes = document_.activeLayer().strokes;
+    auto& strokes = document_.activeStrokes();
     strokes.erase(
         std::remove_if(strokes.begin(), strokes.end(),
                        [this](const cosmos::Stroke& stroke) {
@@ -1586,10 +1588,64 @@ bool CanvasView::clearSelection() {
 
 int CanvasView::strokeCount() const {
     int count = 0;
-    for (const auto& layer : document_.layers) {
-        count += static_cast<int>(layer.strokes.size());
+    for (const auto& frame : document_.frames) {
+        count += static_cast<int>(frame.size());
     }
     return count;
+}
+
+void CanvasView::addFrame(bool duplicate) {
+    document_.beginEdit();
+    std::vector<cosmos::Stroke> strokes;
+    if (duplicate) {
+        strokes = document_.activeStrokes();
+    }
+    const size_t at = static_cast<size_t>(document_.currentFrame) + 1;
+    document_.frames.insert(document_.frames.begin() + static_cast<long>(at), strokes);
+    document_.currentFrame = static_cast<int>(at);
+    buildOverlay();
+}
+
+void CanvasView::deleteFrame() {
+    if (document_.frames.size() <= 1) {
+        return;
+    }
+    document_.beginEdit();
+    document_.frames.erase(
+        document_.frames.begin() + static_cast<long>(document_.currentFrame));
+    document_.currentFrame = std::clamp(document_.currentFrame, 0,
+                                        static_cast<int>(document_.frames.size()) - 1);
+    buildOverlay();
+}
+
+void CanvasView::setFrame(int index) {
+    const int next = std::clamp(index, 0, static_cast<int>(document_.frames.size()) - 1);
+    if (next == document_.currentFrame) {
+        return;
+    }
+    document_.currentFrame = next;
+    buildOverlay();
+}
+
+bool CanvasView::exportGif(const char* path, int width, int height) {
+    if (!ready_ || !egl_.makeCurrent() || path == nullptr ||
+        width <= 0 || height <= 0) {
+        return false;
+    }
+    const int savedFrame = document_.currentFrame;
+    std::vector<uint8_t> all;
+    const int count = frameCount();
+    for (int f = 0; f < count; ++f) {
+        document_.currentFrame = f;
+        std::vector<uint8_t> framePixels;
+        if (!renderer_.renderFrame(width, height, document_, framePixels)) {
+            document_.currentFrame = savedFrame;
+            return false;
+        }
+        all.insert(all.end(), framePixels.begin(), framePixels.end());
+    }
+    document_.currentFrame = savedFrame;
+    return writeGif(path, all, width, height, count, 8);
 }
 
 // ---------------------------------------------------------------------- render
@@ -1620,7 +1676,7 @@ void CanvasView::draw() {
     if (showPoints_) {
         anchorVerts_.clear();
         const float radius = 4.0f / std::max(camera_.scale, 0.02f);
-        for (const auto& stroke : document_.activeLayer().strokes) {
+        for (const auto& stroke : document_.activeStrokes()) {
             cosmos::buildPointOverlay(stroke, radius, anchorVerts_);
         }
         if (!anchorVerts_.empty()) {

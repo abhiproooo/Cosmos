@@ -55,6 +55,10 @@ public:
                          float paperWidth, float paperHeight,
                          float scale, float angle, float centerX, float centerY);
 
+    /** Render one frame offscreen to RGBA pixels (for GIF export). */
+    bool renderFrame(int width, int height, const cosmos::Document& document,
+                     std::vector<uint8_t>& rgba);
+
     /** Visible vector anchors and Bezier handles, drawn on top of the ink. */
     void drawAnchors(int screenWidth, int screenHeight,
                      float paperWidth, float paperHeight,

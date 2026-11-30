@@ -1,5 +1,6 @@
 #include "document.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace cosmos {
@@ -8,6 +9,7 @@ Document::Document() {
     Layer layer;
     layer.id = newId();
     layers.push_back(std::move(layer));
+    frames.push_back({});
 }
 
 Layer& Document::activeLayer() {
@@ -29,13 +31,17 @@ const Layer& Document::activeLayer() const {
 Snapshot Document::capture() const {
     Snapshot snapshot;
     snapshot.layers = layers;
+    snapshot.frames = frames;
     snapshot.activeLayer = activeLayerIndex;
+    snapshot.frame = currentFrame;
     return snapshot;
 }
 
 void Document::restore(const Snapshot& snapshot) {
     layers = snapshot.layers;
+    frames = snapshot.frames;
     activeLayerIndex = snapshot.activeLayer;
+    currentFrame = std::clamp(snapshot.frame, 0, static_cast<int>(frames.size()) - 1);
 }
 
 void Document::beginEdit() {
@@ -72,6 +78,9 @@ void Document::clearAll() {
     Layer layer;
     layer.id = newId();
     layers.push_back(std::move(layer));
+    frames.clear();
+    frames.push_back({});
+    currentFrame = 0;
     activeLayerIndex = 0;
 }
 

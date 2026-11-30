@@ -106,6 +106,12 @@ public:
     bool hasSelection() const { return !selection_.empty(); }
     bool hasPendingPath() const { return !pendingPath_.empty(); }
     int strokeCount() const;
+    int frameCount() const { return static_cast<int>(document_.frames.size()); }
+    int currentFrame() const { return document_.currentFrame; }
+    void addFrame(bool duplicate);
+    void deleteFrame();
+    void setFrame(int index);
+    bool exportGif(const char* path, int width, int height);
     int selectionCount() const { return static_cast<int>(selection_.size()); }
     uint32_t brushColor() const { return brushColor_; }
 

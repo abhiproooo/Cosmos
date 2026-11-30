@@ -1,11 +1,19 @@
 package com.abhiproooo.cosmos
 
 import android.app.Activity
+import android.os.Handler
+import android.os.Looper
+import android.content.ContentValues
 import android.content.pm.ActivityInfo
+import android.os.Environment
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.provider.MediaStore
+import android.widget.Toast
+import java.io.File
+import java.io.FileInputStream
 
 /**
  * The canvas fills the screen; [EditorChrome] floats above it and declines
@@ -15,6 +23,17 @@ class MainActivity : Activity() {
 
     private lateinit var canvasView: CanvasView
     private lateinit var chrome: EditorChrome
+
+    private val playbackHandler = Handler(Looper.getMainLooper())
+    private val playbackRunnable = object : Runnable {
+        override fun run() {
+            if (chrome.playing) {
+                canvasView.setFrame((canvasView.currentFrame() + 1) % canvasView.frameCount())
+                syncState()
+                playbackHandler.postDelayed(this, 83L)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +62,23 @@ class MainActivity : Activity() {
         chrome.onOrbitModeChanged = { on -> canvasView.setOrbitMode(on) }
         chrome.onLayerZChanged = { delta -> canvasView.addLayerZ(delta) }
         chrome.onReset3D = { canvasView.resetCamera3D() }
+        chrome.onAddFrame = { duplicate ->
+            canvasView.addFrame(duplicate)
+            syncState()
+        }
+        chrome.onDeleteFrame = {
+            canvasView.deleteFrame()
+            syncState()
+        }
+        chrome.onSetFrame = { index ->
+            canvasView.setFrame(index)
+            syncState()
+        }
+        chrome.onExportGif = { exportGif() }
+        chrome.onPlayChanged = { on ->
+            if (on) playbackHandler.post(playbackRunnable)
+            else playbackHandler.removeCallbacks(playbackRunnable)
+        }
         chrome.onFinishPath = {
             canvasView.finishPath()
             syncState()
@@ -114,6 +150,30 @@ class MainActivity : Activity() {
         chrome.setStrokeCount(canvasView.strokeCount())
         chrome.setSelectionCount(canvasView.selectionCount())
         chrome.setPenPathOpen(canvasView.hasPendingPath())
+        chrome.setFrameInfo(canvasView.frameCount(), canvasView.currentFrame())
+    }
+
+    private fun exportGif() {
+        val dir = File(getExternalFilesDir(null), "export")
+        dir.mkdirs()
+        val file = File(dir, "cosmos.gif")
+        val ok = canvasView.exportGif(file.absolutePath, 480, 270)
+        if (!ok) {
+            Toast.makeText(this, "GIF export failed", Toast.LENGTH_LONG).show()
+            return
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, "cosmos.gif")
+            put(MediaStore.Downloads.MIME_TYPE, "image/gif")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        }
+        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        if (uri != null) {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                FileInputStream(file).use { it.copyTo(out) }
+            }
+        }
+        Toast.makeText(this, "Exported cosmos.gif to Downloads", Toast.LENGTH_LONG).show()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
