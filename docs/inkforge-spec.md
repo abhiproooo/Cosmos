@@ -824,3 +824,13 @@ Local touch-mimicking harness confirmed the **gesture** is correct: a rectangle 
 
 1. Synthetic anchors used `pressure = 1.0`, which the linear pressure map turns into a **2.0x width factor**. Rectangles and pen paths were drawn twice the slider width. Fixed to `pressure = 0.5` (factor 1.0).
 2. `buildStrokeMesh()` averaged the tangent at corners of handle-less closed polygons, producing **diagonal miters**. Rectangles now emit two normal pairs per anchor (incoming + outgoing edge), giving square corners.
+
+### 21.8 Script-first corrections (Phase 2j follow-up)
+
+Read again, properly, before changing code:
+
+- **`LM_Eraser` (SS Eraser+):** the eraser stroke is rasterised to a white mask, traced into a vector shape with `TraceWhitePixels`, then applied with `CombineShapes(..., COMBO_SUBTRACT)` to fills; for outlines it finds **segments intersecting the brush shape**, inserts new points at exact crossings, selects point ranges inside the brush, deletes them, and optionally welds. My earlier point-radius deletion was a guess and failed on a two-point straight stroke. Replaced with fine edge sampling + mask test + run splitting + RDP cleanup, which reproduces insert-at-crossing and split behaviour.
+- **`MP_Curvature`:** curvature change is `c = c + (newVal - savedVal) / w` where `w` is the mean handle weight, clamped between MIN/MAX curvature; peaked points get their handles aimed at neighbours. Our handle-length scaling is an approximation of this; peak/smooth toggle and angle constrain remain unimplemented.
+- **`AE_TransformPoints` / `MR_CurveTool` welding:** auto-weld radius is 12 px; a dragged endpoint snaps to another endpoint, or to the nearest point on a nearby curve (a point is inserted there first). Our auto-close now also snaps a free end onto another stroke's endpoint or edge within the snap radius. True curve merging (two curves becoming one) is still not implemented.
+
+Local touch-mimicking harness now exercises 12 behaviours: freehand, eraser split, fill toggle, pen path handles, add point, transform scale, curvature handles, undo/redo, layer Z, camera orbit, clear, plus rectangle geometry. All 12 pass.

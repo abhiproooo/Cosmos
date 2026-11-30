@@ -708,6 +708,49 @@ void CanvasView::commitStroke() {
         stroke.filled = true;
     }
 
+    // Weld: snap a free end onto another stroke's endpoint or edge, like the
+    // reference Transform/Add Point auto-weld (radius in screen pixels).
+    if (!stroke.closed && snapEnabled_ && !stroke.points.empty()) {
+        const auto& layers = document_.activeLayer().strokes;
+        const float weld = snapRadiusPx_ / std::max(camera_.scale, 0.02f);
+        cosmos::Point& end = stroke.points.back();
+        for (const auto& other : layers) {
+            if (other.points.empty()) {
+                continue;
+            }
+            bool welded = false;
+            for (const auto& target : other.points) {
+                if (std::hypot(end.x - target.x, end.y - target.y) <= weld) {
+                    end.x = target.x;
+                    end.y = target.y;
+                    welded = true;
+                    break;
+                }
+            }
+            if (!welded) {
+                for (size_t p = 0; p + 1 < other.points.size(); ++p) {
+                    const cosmos::Point& a = other.points[p];
+                    const cosmos::Point& b = other.points[p + 1];
+                    if (distanceToSegment(end.x, end.y, a, b) <= weld) {
+                        const float dx = b.x - a.x;
+                        const float dy = b.y - a.y;
+                        const float len2 = dx * dx + dy * dy;
+                        const float t = len2 > 0.0f
+                            ? std::clamp(((end.x - a.x) * dx + (end.y - a.y) * dy) / len2, 0.0f, 1.0f)
+                            : 0.0f;
+                        end.x = a.x + dx * t;
+                        end.y = a.y + dy * t;
+                        welded = true;
+                        break;
+                    }
+                }
+            }
+            if (welded) {
+                break;
+            }
+        }
+    }
+
     document_.beginEdit();
     document_.activeLayer().strokes.push_back(stroke);
     activeStroke_.points.clear();
@@ -719,20 +762,42 @@ void CanvasView::cutStrokeAt(size_t index, float px, float py, float radius) {
         return;
     }
     const cosmos::Stroke source = strokes[index];
-    const size_t count = source.points.size();
-    if (count < 2) {
+    const size_t n = source.points.size();
+    if (n < 2) {
         return;
     }
 
-    std::vector<bool> cut(count, false);
-    for (size_t i = 0; i < count; ++i) {
-        if (std::hypot(source.points[i].x - px, source.points[i].y - py) <= radius) {
-            cut[i] = true;
+    // Sample each edge finely, like the reference tool's traced eraser mask.
+    // Existing points keep their ids; inserted intersection points get new
+    // stable ids. Points inside the eraser circle are dropped; the survivors
+    // become separate vector pieces.
+    std::vector<cosmos::Point> dense;
+    const size_t edges = source.closed ? n : n - 1;
+    for (size_t i = 0; i < edges; ++i) {
+        const cosmos::Point& a = source.points[i];
+        const cosmos::Point& b = source.points[(i + 1) % n];
+        dense.push_back(a);
+        const float len = std::hypot(b.x - a.x, b.y - a.y);
+        const int steps = std::clamp(static_cast<int>(std::ceil(len / 2.0f)), 1, 256);
+        for (int k = 1; k < steps; ++k) {
+            const float t = static_cast<float>(k) / steps;
+            cosmos::Point mid;
+            mid.x = a.x + (b.x - a.x) * t;
+            mid.y = a.y + (b.y - a.y) * t;
+            mid.pressure = a.pressure + (b.pressure - a.pressure) * t;
+            mid.id = document_.newId();
+            dense.push_back(mid);
         }
     }
+    if (!source.closed) {
+        dense.push_back(source.points.back());
+    }
+
+    std::vector<bool> erased(dense.size(), false);
     bool any = false;
-    for (bool c : cut) {
-        any = any || c;
+    for (size_t i = 0; i < dense.size(); ++i) {
+        erased[i] = std::hypot(dense[i].x - px, dense[i].y - py) <= radius;
+        any = any || erased[i];
     }
     if (!any) {
         return;
@@ -747,19 +812,24 @@ void CanvasView::cutStrokeAt(size_t index, float px, float py, float radius) {
         piece.id = 0;
         piece.closed = false;
         piece.filled = false;
-        piece.points.assign(source.points.begin() + static_cast<long>(first),
-                            source.points.begin() + static_cast<long>(last + 1));
-        pieces.push_back(piece);
+        piece.points.assign(dense.begin() + static_cast<long>(first),
+                            dense.begin() + static_cast<long>(last + 1));
+        cosmos::simplifyStroke(piece, 1.5f);
+        if (piece.points.size() >= 2) {
+            pieces.push_back(piece);
+        }
     };
 
     size_t first = 0;
-    for (size_t i = 0; i < count; ++i) {
-        if (cut[i]) {
-            pushRun(first, i - 1);
+    for (size_t i = 0; i < dense.size(); ++i) {
+        if (erased[i]) {
+            if (i > first) pushRun(first, i - 1);
             first = i + 1;
         }
     }
-    pushRun(first, count - 1);
+    if (first < dense.size()) {
+        pushRun(first, dense.size() - 1);
+    }
 
     strokes.erase(strokes.begin() + static_cast<long>(index));
     for (auto& piece : pieces) {
@@ -1006,6 +1076,12 @@ bool CanvasView::hitTestStroke(float px, float py, size_t& index) const {
                 index = i - 1;
                 found = true;
             }
+        }
+        if (!found && strokes[i - 1].closed && points.size() >= 3 &&
+            pointInPolygon(px, py, points)) {
+            index = i - 1;
+            found = true;
+            break;
         }
     }
     return found;
