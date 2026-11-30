@@ -77,21 +77,45 @@ uniform float uScale;
 uniform float uAngle;
 uniform vec2  uCenter;
 uniform vec2  uScreen;
+uniform float uZ;
+uniform float uRotX;
+uniform float uRotY;
+uniform float uCameraDistance;
+uniform float uYaw;
+uniform float uPitch;
 
 out vec2 vOffset;
 
-void main() {
-    vec2 local = (aPos - uPaperSize * 0.5) * uScale;
+// Moho-style 3D working area: tilt the layer plane in Z, orbit the camera,
+// then apply a perspective divide before the 2D workspace roll.
+vec3 project(vec2 paper) {
+    vec3 p = vec3(paper.x - uPaperSize.x * 0.5,
+                  paper.y - uPaperSize.y * 0.5, uZ);
+    float cx = cos(uRotX), sx = sin(uRotX);
+    p = vec3(p.x, p.y * cx - p.z * sx, p.y * sx + p.z * cx);
+    float cy = cos(uRotY), sy = sin(uRotY);
+    p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
+    float ca = cos(uYaw), sa = sin(uYaw);
+    p = vec3(p.x * ca + p.z * sa, p.y, -p.x * sa + p.z * ca);
+    float cb = cos(uPitch), sb = sin(uPitch);
+    p = vec3(p.x, p.y * cb - p.z * sb, p.y * sb + p.z * cb);
+
+    float denom = max(uCameraDistance - p.z, 200.0);
+    float persp = uCameraDistance / denom;
+    vec2 local = vec2(p.x, p.y) * uScale * persp;
     float c = cos(uAngle);
     float s = sin(uAngle);
     vec2 rotated = vec2(local.x * c - local.y * s,
                         local.x * s + local.y * c);
-    vec2 screen = rotated + uCenter;
+    return vec3(rotated + uCenter, persp);
+}
 
-    vec2 clip = vec2(screen.x / uScreen.x * 2.0 - 1.0,
-                     1.0 - screen.y / uScreen.y * 2.0);
+void main() {
+    vec3 pr = project(aPos);
+    vec2 clip = vec2(pr.x / uScreen.x * 2.0 - 1.0,
+                     1.0 - pr.y / uScreen.y * 2.0);
     gl_Position = vec4(clip, 0.0, 1.0);
-    vOffset = aOffset;
+    vOffset = aOffset * pr.z;
 }
 )GLSL";
 
@@ -129,17 +153,32 @@ uniform float uScale;
 uniform float uAngle;
 uniform vec2  uCenter;
 uniform vec2  uScreen;
+uniform float uZ;
+uniform float uRotX;
+uniform float uRotY;
+uniform float uCameraDistance;
+uniform float uYaw;
+uniform float uPitch;
 
 void main() {
-    vec2 local = (aPos - uPaperSize * 0.5) * uScale;
+    vec3 p = vec3(aPos.x - uPaperSize.x * 0.5,
+                  aPos.y - uPaperSize.y * 0.5, uZ);
+    float cx = cos(uRotX), sx = sin(uRotX);
+    p = vec3(p.x, p.y * cx - p.z * sx, p.y * sx + p.z * cx);
+    float cy = cos(uRotY), sy = sin(uRotY);
+    p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
+    float ca = cos(uYaw), sa = sin(uYaw);
+    p = vec3(p.x * ca + p.z * sa, p.y, -p.x * sa + p.z * ca);
+    float cb = cos(uPitch), sb = sin(uPitch);
+    p = vec3(p.x, p.y * cb - p.z * sb, p.y * sb + p.z * cb);
+    float denom = max(uCameraDistance - p.z, 200.0);
+    vec2 local = vec2(p.x, p.y) * uScale * (uCameraDistance / denom);
     float c = cos(uAngle);
     float s = sin(uAngle);
-    vec2 rotated = vec2(local.x * c - local.y * s,
-                        local.x * s + local.y * c);
-    vec2 screen = rotated + uCenter;
-    vec2 clip = vec2(screen.x / uScreen.x * 2.0 - 1.0,
-                     1.0 - screen.y / uScreen.y * 2.0);
-    gl_Position = vec4(clip, 0.0, 1.0);
+    vec2 screen = vec2(local.x * c - local.y * s,
+                       local.x * s + local.y * c) + uCenter;
+    gl_Position = vec4(screen.x / uScreen.x * 2.0 - 1.0,
+                       1.0 - screen.y / uScreen.y * 2.0, 0.0, 1.0);
 }
 )GLSL";
 
@@ -246,6 +285,12 @@ bool Renderer::init() {
         iuScreen_ = glGetUniformLocation(inkProgram_, "uScreen");
         iuColor_ = glGetUniformLocation(inkProgram_, "uColor");
         iuHardness_ = glGetUniformLocation(inkProgram_, "uHardness");
+        iuZ_ = glGetUniformLocation(inkProgram_, "uZ");
+        iuRotX_ = glGetUniformLocation(inkProgram_, "uRotX");
+        iuRotY_ = glGetUniformLocation(inkProgram_, "uRotY");
+        iuCameraDistance_ = glGetUniformLocation(inkProgram_, "uCameraDistance");
+        iuYaw_ = glGetUniformLocation(inkProgram_, "uYaw");
+        iuPitch_ = glGetUniformLocation(inkProgram_, "uPitch");
     }
 
     if (fillProgram_ != 0) {
@@ -255,6 +300,12 @@ bool Renderer::init() {
         fuCenter_ = glGetUniformLocation(fillProgram_, "uCenter");
         fuScreen_ = glGetUniformLocation(fillProgram_, "uScreen");
         fuColor_ = glGetUniformLocation(fillProgram_, "uColor");
+        fuZ_ = glGetUniformLocation(fillProgram_, "uZ");
+        fuRotX_ = glGetUniformLocation(fillProgram_, "uRotX");
+        fuRotY_ = glGetUniformLocation(fillProgram_, "uRotY");
+        fuCameraDistance_ = glGetUniformLocation(fillProgram_, "uCameraDistance");
+        fuYaw_ = glGetUniformLocation(fillProgram_, "uYaw");
+        fuPitch_ = glGetUniformLocation(fillProgram_, "uPitch");
     }
 
     // Unit quad in [0,1]^2, drawn as a triangle strip.
@@ -390,14 +441,19 @@ void Renderer::drawInk(const cosmos::Document& document,
     glEnableVertexAttribArray(1);
 
     for (const auto& layer : document.layers) {
+        // Depth-sorted: later layers are nearer the camera.
+        setInkLayerUniforms(layer.z, layer.rotX, layer.rotY);
         for (const auto& stroke : layer.strokes) {
             drawStroke(stroke, screenWidth, screenHeight,
-                       paperWidth, paperHeight, scale, angle, centerX, centerY);
+                       paperWidth, paperHeight, scale, angle, centerX, centerY,
+                       layer.z, layer.rotX, layer.rotY);
         }
     }
     if (overlay != nullptr) {
+        setInkLayerUniforms(0.0f, 0.0f, 0.0f);
         drawStroke(*overlay, screenWidth, screenHeight,
-                   paperWidth, paperHeight, scale, angle, centerX, centerY);
+                   paperWidth, paperHeight, scale, angle, centerX, centerY,
+                   0.0f, 0.0f, 0.0f);
     }
 
     glDisableVertexAttribArray(0);
@@ -405,6 +461,24 @@ void Renderer::drawInk(const cosmos::Document& document,
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glUseProgram(0);
     glDisable(GL_BLEND);
+}
+
+void Renderer::setInkLayerUniforms(float z, float rotX, float rotY) {
+    glUniform1f(iuZ_, z);
+    glUniform1f(iuRotX_, rotX);
+    glUniform1f(iuRotY_, rotY);
+    glUniform1f(iuCameraDistance_, cameraDistance_);
+    glUniform1f(iuYaw_, yaw_);
+    glUniform1f(iuPitch_, pitch_);
+}
+
+void Renderer::setFillLayerUniforms(float z, float rotX, float rotY) {
+    glUniform1f(fuZ_, z);
+    glUniform1f(fuRotX_, rotX);
+    glUniform1f(fuRotY_, rotY);
+    glUniform1f(fuCameraDistance_, cameraDistance_);
+    glUniform1f(fuYaw_, yaw_);
+    glUniform1f(fuPitch_, pitch_);
 }
 
 void Renderer::drawCameraFrame(int screenWidth, int screenHeight,
@@ -444,6 +518,7 @@ void Renderer::drawCameraFrame(int screenWidth, int screenHeight,
     glUniform2f(fuCenter_, centerX, centerY);
     glUniform2f(fuScreen_, static_cast<float>(screenWidth),
                 static_cast<float>(screenHeight));
+    setFillLayerUniforms(0.0f, 0.0f, 0.0f);
     glUniform4f(fuColor_, 0.30f, 0.48f, 0.82f, 0.85f);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE,
@@ -474,6 +549,7 @@ void Renderer::drawAnchors(int screenWidth, int screenHeight,
     glUniform2f(fuCenter_, centerX, centerY);
     glUniform2f(fuScreen_, static_cast<float>(screenWidth),
                 static_cast<float>(screenHeight));
+    setFillLayerUniforms(0.0f, 0.0f, 0.0f);
     glUniform4f(fuColor_, 0.96f, 0.20f, 0.36f, 1.0f);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE,
@@ -488,7 +564,8 @@ void Renderer::drawAnchors(int screenWidth, int screenHeight,
 void Renderer::drawStroke(const cosmos::Stroke& stroke,
                           int screenWidth, int screenHeight,
                           float paperWidth, float paperHeight,
-                          float scale, float angle, float centerX, float centerY) {
+                          float scale, float angle, float centerX, float centerY,
+                          float z, float rotX, float rotY) {
 
     const float a = static_cast<float>((stroke.color >> 24) & 0xFFu) / 255.0f;
     const float r = static_cast<float>((stroke.color >> 16) & 0xFFu) / 255.0f;
@@ -503,6 +580,7 @@ void Renderer::drawStroke(const cosmos::Stroke& stroke,
             glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(outlineBytes),
                          outline.data(), GL_STREAM_DRAW);
             glUseProgram(fillProgram_);
+            setFillLayerUniforms(z, rotX, rotY);
             glUniform2f(fuPaperSize_, paperWidth, paperHeight);
             glUniform1f(fuScale_, scale);
             glUniform1f(fuAngle_, angle);

@@ -70,6 +70,23 @@ Java_com_abhiproooo_cosmos_CanvasView_nativeSetFillColor(JNIEnv* /*env*/, jobjec
 }
 
 JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeSetOrbitMode(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                         jboolean on) {
+    gCanvas.setOrbitMode(on == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeAddLayerZ(JNIEnv* /*env*/, jobject /*thiz*/,
+                                                      jfloat delta) {
+    gCanvas.addLayerZ(delta);
+}
+
+JNIEXPORT void JNICALL
+Java_com_abhiproooo_cosmos_CanvasView_nativeResetCamera3D(JNIEnv* /*env*/, jobject /*thiz*/) {
+    gCanvas.resetCamera3D();
+}
+
+JNIEXPORT void JNICALL
 Java_com_abhiproooo_cosmos_CanvasView_nativeSetTransformMode(JNIEnv* /*env*/, jobject /*thiz*/,
                                                              jint mode) {
     gCanvas.setTransformMode(static_cast<int>(mode));

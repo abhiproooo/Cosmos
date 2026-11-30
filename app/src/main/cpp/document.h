@@ -50,6 +50,11 @@ struct Stroke {
 struct Layer {
     uint32_t id = 0;
     std::vector<Stroke> strokes;
+
+    // 3D working space (Moho-style): depth and tilt of this 2D layer plane.
+    float z = 0.0f;
+    float rotX = 0.0f;
+    float rotY = 0.0f;
 };
 
 /** Immutable copy used by the undo stack. */

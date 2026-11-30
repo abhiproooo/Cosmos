@@ -82,6 +82,21 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         requestFrame()
     }
 
+    fun setOrbitMode(on: Boolean) {
+        nativeSetOrbitMode(on)
+        requestFrame()
+    }
+
+    fun addLayerZ(delta: Float) {
+        nativeAddLayerZ(delta)
+        requestFrame()
+    }
+
+    fun resetCamera3D() {
+        nativeResetCamera3D()
+        requestFrame()
+    }
+
     fun setTransformMode(mode: Int) {
         nativeSetTransformMode(mode)
         requestFrame()
@@ -254,6 +269,9 @@ class CanvasView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     private external fun nativeSetShowPoints(show: Boolean)
     private external fun nativeSetStrokeEnabled(on: Boolean)
     private external fun nativeSetTransformMode(mode: Int)
+    private external fun nativeSetOrbitMode(on: Boolean)
+    private external fun nativeAddLayerZ(delta: Float)
+    private external fun nativeResetCamera3D()
     private external fun nativeSetTuning(
         stabilizer: Float, pressureAmount: Float, simplify: Boolean,
         snap: Boolean, snapRadiusPx: Float,

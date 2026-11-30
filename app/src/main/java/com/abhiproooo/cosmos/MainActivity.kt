@@ -40,6 +40,9 @@ class MainActivity : Activity() {
         chrome.onShowPointsChanged = { show -> canvasView.setShowPoints(show) }
         chrome.onStrokeEnabledChanged = { on -> canvasView.setStrokeEnabled(on) }
         chrome.onTransformModeChanged = { mode -> canvasView.setTransformMode(mode) }
+        chrome.onOrbitModeChanged = { on -> canvasView.setOrbitMode(on) }
+        chrome.onLayerZChanged = { delta -> canvasView.addLayerZ(delta) }
+        chrome.onReset3D = { canvasView.resetCamera3D() }
         chrome.onFinishPath = {
             canvasView.finishPath()
             syncState()

@@ -65,6 +65,23 @@ public:
 
     /** Transform tool mode: 0 = move, 1 = scale, 2 = rotate. */
     void setTransformMode(int mode) { transformMode_ = std::clamp(mode, 0, 2); }
+
+    /** 3D workspace controls. */
+    void setOrbitMode(bool on) { orbitMode_ = on; }
+    void addLayerZ(float delta) {
+        document_.activeLayer().z += delta;
+    }
+    void setLayerRotation(float rx, float ry) {
+        document_.activeLayer().rotX = rx;
+        document_.activeLayer().rotY = ry;
+    }
+    void resetCamera3D() {
+        yaw_ = 0.0f;
+        pitch_ = 0.0f;
+        document_.activeLayer().rotX = 0.0f;
+        document_.activeLayer().rotY = 0.0f;
+    }
+    int activeLayerIndex() const { return document_.activeLayerIndex; }
     void setShowPoints(bool show) { showPoints_ = show; }
 
     /** All brush tuning in one call, so the UI can apply presets atomically. */
@@ -203,6 +220,12 @@ private:
     uint32_t brushFillColor_ = 0x88F5325Bu;
     bool strokeEnabled_ = true;
     int transformMode_ = 0;
+    bool orbitMode_ = false;
+    float cameraDistance_ = 2400.0f;
+    float yaw_ = 0.0f;
+    float pitch_ = 0.0f;
+    float startYaw_ = 0.0f;
+    float startPitch_ = 0.0f;
     bool showPoints_ = true;
     std::vector<cosmos::InkVertex> anchorVerts_;
 

@@ -72,6 +72,9 @@ class EditorChrome @JvmOverloads constructor(
     var strokeEnabled: Boolean = true
         private set
 
+    var orbitMode: Boolean = false
+        private set
+
     var onToolChanged: ((Tool) -> Unit)? = null
     var onBrushChanged: ((Float, Float, Int) -> Unit)? = null
     var onBrushStyleChanged: ((Float, Float) -> Unit)? = null
@@ -81,6 +84,9 @@ class EditorChrome @JvmOverloads constructor(
     var onShowPointsChanged: ((Boolean) -> Unit)? = null
     var onStrokeEnabledChanged: ((Boolean) -> Unit)? = null
     var onTransformModeChanged: ((Int) -> Unit)? = null
+    var onOrbitModeChanged: ((Boolean) -> Unit)? = null
+    var onLayerZChanged: ((Float) -> Unit)? = null
+    var onReset3D: (() -> Unit)? = null
     var onClear: (() -> Unit)? = null
     var onUndo: (() -> Unit)? = null
     var onRedo: (() -> Unit)? = null
@@ -307,6 +313,7 @@ class EditorChrome @JvmOverloads constructor(
         STYLE_STROKE_SWATCH, STYLE_WIDTH, STYLE_SWATCH, STYLE_BRUSH,
         STYLE_RESET, LAYER_ROW, OPTION_AUTO_FILL, OPTION_AUTO_STROKE,
         OPTION_SHAPE, TOOL_TRANSFORM, TOOL_SCALE, TOOL_ROTATE,
+        ORBIT, Z_PLUS, Z_MINUS, FRONT,
     }
 
     private var press = Press.NONE
@@ -435,6 +442,7 @@ class EditorChrome @JvmOverloads constructor(
                 "transform", "scale", "rotate", "curvature",
             ),
             "Fill" to listOf("fill", "eyedropper", "lasso"),
+            "Camera" to listOf("orbit", "zplus", "zminus", "front"),
             "Workspace" to listOf("pan", "fit", "points"),
         )
         var y = titleH
@@ -606,6 +614,8 @@ class EditorChrome @JvmOverloads constructor(
             "pan" to Icon.MOVE, "fit" to Icon.FIT, "points" to Icon.SWATCH,
             "transform" to Icon.MOVE, "scale" to Icon.FIT,
             "rotate" to Icon.NODE, "curvature" to Icon.NODE,
+            "orbit" to Icon.MOVE, "zplus" to Icon.PEN,
+            "zminus" to Icon.ERASER, "front" to Icon.FIT,
         )
         buttons.forEach { (name, icon) ->
             val rect = toolButtons[name] ?: return@forEach
@@ -628,8 +638,23 @@ class EditorChrome @JvmOverloads constructor(
                     rect.right - Theme.dp(2f), rect.bottom - Theme.dp(2f),
                     Theme.dp(6f), Theme.dp(6f), fill)
             }
-            Icons.draw(canvas, icon, rect.centerX(), rect.centerY(), Theme.dp(5f),
-                if (selected) Color.WHITE else Theme.icon, fill, stroke, path)
+            val textButton = when (name) {
+                "orbit" -> "3D"
+                "zplus" -> "Z+"
+                "zminus" -> "Z-"
+                "front" -> "FR"
+                else -> null
+            }
+            if (textButton != null) {
+                smallPaint.color = if (selected) Color.WHITE else Theme.icon
+                smallPaint.textAlign = Paint.Align.CENTER
+                canvas.drawText(textButton, rect.centerX(),
+                    rect.centerY() + Theme.dp(2.5f), smallPaint)
+                smallPaint.textAlign = Paint.Align.LEFT
+            } else {
+                Icons.draw(canvas, icon, rect.centerX(), rect.centerY(), Theme.dp(5f),
+                    if (selected) Color.WHITE else Theme.icon, fill, stroke, path)
+            }
         }
         groupLabels.forEach { (label, rect) ->
             fill.color = Theme.surface
@@ -1020,6 +1045,10 @@ class EditorChrome @JvmOverloads constructor(
                                 "scale" -> { pressedTool = Tool.TRANSFORM; Press.TOOL_SCALE }
                                 "rotate" -> { pressedTool = Tool.TRANSFORM; Press.TOOL_ROTATE }
                                 "curvature" -> { pressedTool = Tool.CURVATURE; Press.TOOL }
+                                "orbit" -> Press.ORBIT
+                                "zplus" -> Press.Z_PLUS
+                                "zminus" -> Press.Z_MINUS
+                                "front" -> Press.FRONT
                                 else -> Press.NONE
                             }
                         }
@@ -1131,6 +1160,14 @@ class EditorChrome @JvmOverloads constructor(
                         selectTool(Tool.TRANSFORM)
                         onTransformModeChanged?.invoke(2)
                     }
+                    Press.ORBIT -> {
+                        orbitMode = !orbitMode
+                        onOrbitModeChanged?.invoke(orbitMode)
+                        invalidate()
+                    }
+                    Press.Z_PLUS -> onLayerZChanged?.invoke(320f)
+                    Press.Z_MINUS -> onLayerZChanged?.invoke(-320f)
+                    Press.FRONT -> onReset3D?.invoke()
                     Press.FINISH -> onFinishPath?.invoke()
                     Press.DELETE -> onDeleteSelection?.invoke()
                     Press.DESELECT -> onDeselect?.invoke()

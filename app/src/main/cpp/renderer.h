@@ -34,6 +34,13 @@ public:
     /** Brush tip hardness: 0 = soft edge, 1 = crisp edge. */
     void setHardness(float hardness) { hardness_ = hardness; }
 
+    /** 3D camera: focal distance and orbit angles (radians). */
+    void setCamera3D(float distance, float yaw, float pitch) {
+        cameraDistance_ = distance;
+        yaw_ = yaw;
+        pitch_ = pitch;
+    }
+
     /** Called when the EGL context is about to be lost; drops GL handles. */
     void forget();
 
@@ -63,10 +70,14 @@ private:
                  int screenWidth, int screenHeight,
                  float paperWidth, float paperHeight,
                  float scale, float angle, float centerX, float centerY);
+    void setInkLayerUniforms(float z, float rotX, float rotY);
+    void setFillLayerUniforms(float z, float rotX, float rotY);
+
     void drawStroke(const cosmos::Stroke& stroke,
                     int screenWidth, int screenHeight,
                     float paperWidth, float paperHeight,
-                    float scale, float angle, float centerX, float centerY);
+                    float scale, float angle, float centerX, float centerY,
+                    float z, float rotX, float rotY);
 
     GLuint paperProgram_ = 0;
     GLuint paperVbo_ = 0;
@@ -86,6 +97,12 @@ private:
     GLint iuScreen_ = -1;
     GLint iuColor_ = -1;
     GLint iuHardness_ = -1;
+    GLint iuZ_ = -1;
+    GLint iuRotX_ = -1;
+    GLint iuRotY_ = -1;
+    GLint iuCameraDistance_ = -1;
+    GLint iuYaw_ = -1;
+    GLint iuPitch_ = -1;
 
     GLuint fillProgram_ = 0;
     GLint fuPaperSize_ = -1;
@@ -94,9 +111,18 @@ private:
     GLint fuCenter_ = -1;
     GLint fuScreen_ = -1;
     GLint fuColor_ = -1;
+    GLint fuZ_ = -1;
+    GLint fuRotX_ = -1;
+    GLint fuRotY_ = -1;
+    GLint fuCameraDistance_ = -1;
+    GLint fuYaw_ = -1;
+    GLint fuPitch_ = -1;
 
     std::vector<cosmos::InkVertex> scratch_;
     size_t inkCapacity_ = 0;
     int lastError_ = kErrorNone;
     float hardness_ = 0.75f;
+    float cameraDistance_ = 2400.0f;
+    float yaw_ = 0.0f;
+    float pitch_ = 0.0f;
 };

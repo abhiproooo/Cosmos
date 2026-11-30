@@ -332,6 +332,8 @@ void CanvasView::beginTransform(float x0, float y0, float x1, float y1) {
     startGestureAngle_ = std::atan2(y1 - y0, x1 - x0);
     startScale_ = camera_.scale;
     startCameraAngle_ = camera_.angle;
+    startYaw_ = yaw_;
+    startPitch_ = pitch_;
     screenToPaper(midX, midY, anchorPaperX_, anchorPaperY_);
 }
 
@@ -346,6 +348,18 @@ bool CanvasView::updateTransform(float x0, float y0, float x1, float y1) {
 
     float angle = startCameraAngle_ + (gestureAngle - startGestureAngle_);
     angle = snapAngle(angle);
+
+    if (orbitMode_) {
+        // Two fingers become camera orbit: twist = yaw, pinch = tilt/pitch.
+        camera_.scale = startScale_;
+        camera_.angle = startCameraAngle_;
+        yaw_ = startYaw_ + (gestureAngle - startGestureAngle_);
+        pitch_ = std::clamp(startPitch_ + (distance / startDistance_ - 1.0f) * 0.8f,
+                            -1.25f, 1.25f);
+        camera_.centerX = midX;
+        camera_.centerY = midY;
+        return true;
+    }
 
     // Keep the paper point that started under the midpoint under the midpoint.
     const float dx = (anchorPaperX_ - document_.width * 0.5f) * scale;
@@ -1517,6 +1531,7 @@ void CanvasView::draw() {
         overlay = &overlay_;
     }
 
+    renderer_.setCamera3D(cameraDistance_, yaw_, pitch_);
     renderer_.draw(width_, height_,
                    document_.width, document_.height,
                    camera_.scale, camera_.angle,

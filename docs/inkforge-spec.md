@@ -805,3 +805,15 @@ Checked against `from_mohoscripts/` (behaviour only; no code copied).
 - **Transform** (`AE_TransformPoints`): move / scale / rotate the points of the stroke under the finger, about its centroid. One undo step per gesture.
 - **Curvature** (`MP_Curvature`, `AE_Curvature`): horizontal drag multiplies the Bézier handle lengths; corner points first gain smooth handles, so the tool works on freehand ink too.
 - **Eraser+** (`LM_Eraser`, `HS_SplitSegment`): erasing cuts a stroke into separate vector pieces with new stable ids instead of deleting the whole stroke. Empty pieces are dropped.
+
+### 21.6 3D workspace reference (Phase 2j)
+
+Read before coding: official **Camera Tools** manual, `AE_ResetLayerTransform`, `AE_InvertLayerTransform`, `LK_SetOrigin`, plus the Moho main-window description.
+
+- Moho's working area is a **true 3D space**; layers are mostly 2D but sit at different **depth (Z)** values.
+- **Track Camera** moves the camera in X/Y; layers at different depths shift by different amounts → parallax. `alt` moves the camera forward/back.
+- **Zoom Camera** changes field of view / focal length, not a 2D scale.
+- **Roll Camera** rolls the view; **Pan/Tilt** changes viewing angle (most useful when the camera sits among the layers).
+- Layer transform is translation + scale + **rotation Z** (`AE_ResetLayerTransform`); `LK_SetOrigin` defines the point a layer rotates around.
+
+Implementation order for 2j: layer `z / rotX / rotY` → perspective projection in the shaders → camera orbit (yaw/pitch) as the 2-finger twist when 3D mode is on → depth-sorted compositing. Bones remain banned (L4).

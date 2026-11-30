@@ -34,6 +34,15 @@ V1 must not foreclose V2, but it must not build any of it either. The only reser
 - `parentId` on layers (unused),
 - a step/switch track type on the timeline (unused in V1, used later for mouth/blink swaps).
 
+## Locked workflow (every feature)
+
+1. **Find the relevant Moho Lua script or manual page** for the feature.
+2. **Read it** and write down the behaviour and math (thresholds, modifiers, order of operations). Reference only — no code is copied.
+3. **Only then** implement the feature in original C++/Kotlin, using the same behaviour.
+4. Verify locally (shaders with `glslangValidator`, native syntax, Kotlin with the stub compiler), then build in CI and stop for approval.
+
+A feature is not "understood" until its reference behaviour is recorded in `docs/inkforge-spec.md`.
+
 ## Locked decisions
 
 | # | Decision |
@@ -53,6 +62,7 @@ V1 must not foreclose V2, but it must not build any of it either. The only reser
 | **L13** | **Single locked direction: Moho Pro vector drawing in 3D space.** No more switching references. No ibis, no FlipaClip, no Blender Grease Pencil. Every new feature is judged against how Moho Pro handles vector art in a 3D working area. |
 | **L14** | **3D workspace is in V1.** Layers get `z`, `rotX`, `rotY`; the camera becomes perspective with orbit. This is for parallax and fake depth, not skeleton animation. Bones, weights, IK and smart bones remain banned by L4. |
 | **L15** | **Point removal is safe by construction.** `simplifyStroke()` runs only on freehand strokes (handle-less anchors) and only removes a point whose distance to the segment between its neighbours is within tolerance. Pen paths and shaped paths with Bezier handles are **never** simplified. Kept points keep their stable ids; removed ids are never reused. |
+| **L17** | **Script-first workflow.** No feature is implemented until its Moho Lua/manual behaviour is read and recorded. Original code only. |
 | **L16** | **The agent draws on command.** MCP/tools call the same C++ core API as touch. No separate AI drawing implementation inside the core. |
 
 ## Stack
